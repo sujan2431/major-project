@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Pneumonia Detection System</title>
+    <!-- Google Fonts for Modern Typography -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <div class="background-effects">
+        <div class="glow glow-1"></div>
+        <div class="glow glow-2"></div>
+        <div class="glow glow-3"></div>
+    </div>
+
+    <div class="container">
+        <header>
+            <div class="logo-icon">
+                <i class="fa-solid fa-lungs-virus"></i>
+            </div>
+            <h1>Pneumo<span class="highlight">Detect</span> AI</h1>
+            <p class="subtitle">Advanced Deep Learning Chest X-Ray Analysis</p>
+        </header>
+
+        <main class="glass-panel">
+            <div class="upload-section" id="upload-section">
+                <div class="upload-area" id="drop-zone">
+                    <input type="file" id="file-input" accept="image/jpeg, image/png, image/jpg" hidden>
+                    <div class="upload-icon">
+                        <i class="fa-solid fa-cloud-arrow-up"></i>
+                    </div>
+                    <h3>Drag & Drop Chest X-Ray</h3>
+                    <p>or click to browse files</p>
+                    <span class="file-formats">Supports JPG, PNG</span>
+                </div>
+            </div>
+            
+            <div class="preview-section hidden" id="preview-section">
+                <div class="image-wrapper">
+                    <img id="image-preview" src="" alt="X-Ray Preview">
+                    <button class="btn-icon remove-btn" id="remove-btn" title="Remove Image">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+                
+                <button class="btn-primary" id="analyze-btn">
+                    <i class="fa-solid fa-microchip"></i> Analyze Image
+                </button>
+            </div>
+
+            <!-- Loading Indicator -->
+            <div class="loading-state hidden" id="loading-state">
+                <div class="spinner"></div>
+                <p>AI Model Processing...</p>
+                <div class="loading-bar">
+                    <div class="loading-progress"></div>
+                </div>
+            </div>
+
+            <!-- Results Section -->
+            <div class="results-section hidden" id="results-section">
+                <h2 class="result-title">Analysis Result</h2>
+                
+                <div class="diagnosis-card" id="diagnosis-card">
+                    <div class="diagnosis-icon" id="diagnosis-icon">
+                        <i class="fa-solid fa-virus"></i>
+                    </div>
+                    <div class="diagnosis-info">
+                        <h3 id="result-status">Pneumonia Detected</h3>
+                        <p id="result-message">Signs of lung infection found.</p>
+                    </div>
+                </div>
+
+                <div class="confidence-container">
+                    <div class="confidence-header">
+                        <span>AI Confidence</span>
+                        <span id="confidence-value" class="highlight-text">92.5%</span>
+                    </div>
+                    <div class="progress-track">
+                        <div class="progress-fill" id="progress-fill"></div>
+                    </div>
+                </div>
+
+                <button class="btn-secondary" id="reset-btn">
+                    <i class="fa-solid fa-rotate-right"></i> Analyze Another Image
+                </button>
+            </div>
+            
+            <!-- Error Message Box -->
+            <div class="error-message hidden" id="error-message">
+                <i class="fa-solid fa-circle-exclamation"></i>
+                <span id="error-text">An error occurred.</span>
+            </div>
+        </main>
+
+        <footer>
+            <p>Powered by Convolutional Neural Networks & Flask</p>
+        </footer>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+</body>
+</html>
