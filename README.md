@@ -1,109 +1,134 @@
 # AI-Based Pneumonia Detection from Chest X-Ray with Confidence Percentage Using Deep Learning
 
 ## Introduction
-Pneumonia is a lung infection that causes inflammation in the air sacs of the lungs. Early detection is very important to avoid serious health problems. Doctors usually diagnose pneumonia by analyzing chest X-ray images. However, manual analysis can be time-consuming and requires experienced radiologists.
+Pneumonia is an inflammatory lung infection primarily affecting the microscopic air sacs (alveoli). Early diagnosis is crucial to prevent severe complications. Radiologists diagnose pneumonia by analyzing chest X-ray (CXR) images. However, manual interpretation requires time and expertise, which can be scarce in underprivileged areas.
 
-Artificial Intelligence (AI) and Deep Learning can help automate this process. In this project, a deep learning model analyzes chest X-ray images and predicts whether the patient has pneumonia or not. The system also provides a confidence percentage, which indicates how certain the AI model is about its prediction.
+This Artificial Intelligence (AI) system automates chest X-ray screening by classifying images into **three categories**:
+1. **Normal**
+2. **Bacterial Pneumonia**
+3. **Viral Pneumonia**
+
+The system provides a **confidence percentage** and generates a downloadable **PDF Patient Report** with tailored clinical impressions and medical disclaimers.
 
 Example output:
-- Pneumonia Detected – 93% Confidence
-- Normal – 87% Confidence
+- **Bacterial Pneumonia Detected – 94.32% Confidence**
+- **Viral Pneumonia Detected – 89.47% Confidence**
+- **Normal – 97.18% Confidence**
 
-This helps doctors understand how reliable the prediction is.
+---
 
-## Problem Statement
-Detecting pneumonia from chest X-ray images manually requires skilled medical professionals and may take time. In many rural or underdeveloped areas, access to expert radiologists is limited. Therefore, an automated AI system is needed to assist in detecting pneumonia quickly and accurately while providing a confidence score for better decision making.
+## Dataset & Data Preprocessing
 
-## Objectives
-- To develop an AI-based model that detects pneumonia from chest X-ray images.
-- To classify the images into Normal or Pneumonia categories.
-- To provide a confidence percentage for the prediction.
-- To assist healthcare professionals in faster diagnosis.
+The model uses the **Kermany Chest X-Ray Dataset** (5,863 images). While top-level folders split images into `NORMAL` and `PNEUMONIA`, the pneumonia images embed the cause (`bacteria` vs `virus`) in their filenames (e.g. `person1_bacteria_1.jpeg`, `person1_virus_6.jpeg`).
 
-## Proposed System
-The proposed system uses Deep Learning, specifically Convolutional Neural Networks (CNN), to analyze chest X-ray images.
+### Preprocessing Script (`prepare_kermany_dataset.py`)
+To prepare the 3-class directory structure, run the automated preprocessing script:
 
-### Working Process
-1. The user uploads a chest X-ray image.
-2. The system preprocesses the image (resizing and normalization).
-3. The trained CNN model analyzes the image.
-4. The model predicts whether the image shows Pneumonia or Normal lungs.
-5. The system displays the prediction result along with confidence percentage.
+```python
+# prepare_kermany_dataset.py snippet
+import os, shutil
+from pathlib import Path
 
-Example:
-- Input: Chest X-ray image
-- Output:
-  - Result: Pneumonia
-  - Confidence: 91%
+def organize_3_classes(split_path):
+    pneu_dir = split_path / "PNEUMONIA"
+    bac_dir = pneu_dir / "BACTERIA"
+    vir_dir = pneu_dir / "VIRUS"
+    bac_dir.mkdir(exist_ok=True)
+    vir_dir.mkdir(exist_ok=True)
 
-## Technologies Used
-- Programming Language: Python
-- Deep Learning Framework: TensorFlow / Keras
-- Libraries:
-  - OpenCV (image processing)
-  - NumPy (data handling)
-  - Matplotlib (visualization)
-- Platform: Google Colab / Jupyter Notebook
-- Dataset: Chest X-ray dataset (available on Kaggle)
+    for img in pneu_dir.glob("*.*"):
+        if img.is_file():
+            if "bacteria" in img.name.lower():
+                shutil.move(str(img), str(bac_dir / img.name))
+            elif "virus" in img.name.lower():
+                shutil.move(str(img), str(vir_dir / img.name))
+```
 
-## Dataset
-The model is trained using a Chest X-Ray image dataset containing two categories:
-- Normal images
-- Pneumonia infected images
+To execute dataset extraction and 3-class sorting:
+```bash
+python prepare_kermany_dataset.py
+```
 
-The dataset is divided into:
-- Training data – used to train the model
-- Testing data – used to evaluate the model
+Resulting directory structure:
+```text
+dataset/
+├── train/
+│   ├── NORMAL/
+│   └── PNEUMONIA/
+│       ├── BACTERIA/
+│       └── VIRUS/
+├── test/
+└── val/
+```
 
-The dataset usually contains thousands of labeled X-ray images.
-
-## Methodology
-The project follows these steps:
-1. Data Collection: Download chest X-ray dataset.
-2. Data Preprocessing: Resize images, normalize pixel values, remove noise.
-3. Model Training: Train a Convolutional Neural Network (CNN) using the training dataset.
-4. Model Testing: Test the trained model with unseen images.
-5. Prediction: The model predicts whether the image shows pneumonia and outputs a confidence percentage.
+---
 
 ## System Architecture
+```text
+Input Chest X-ray Image + Patient Info Form
+                ↓
+Image Preprocessing (224x224, Normalization)
+                ↓
+CNN Deep Learning Model (MobileNetV2 / Multi-Class Engine)
+                ↓
+Classification (Normal / Bacterial Pneumonia / Viral Pneumonia)
+                ↓
+Output Result + Confidence Percentage + Downloadable PDF Patient Report
 ```
-Input Chest X-ray Image
-        ↓
-Image Preprocessing
-        ↓
-CNN Deep Learning Model
-        ↓
-Classification (Normal / Pneumonia)
-        ↓
-Output Result + Confidence Percentage
-```
 
-## Expected Outcome
-- Automatic pneumonia detection system
-- Faster analysis of chest X-ray images
-- Prediction result with confidence percentage
-- Support tool for doctors in medical diagnosis
+---
 
-## Advantages
-- Faster diagnosis
-- Reduces human error
-- Useful in areas with limited medical experts
-- Provides prediction confidence level
-- Helps in early detection of pneumonia
+## Technologies Used
+- **Programming Language**: Python 3.10+
+- **Deep Learning**: TensorFlow / Keras (CNN)
+- **Web Backend**: Flask 3.x
+- **PDF Report Engine**: ReportLab
+- **Image Processing**: OpenCV, Pillow, NumPy
+- **Frontend**: HTML5, Vanilla CSS (Dark Glassmorphism design), JavaScript
 
-## Conclusion
-The AI-based pneumonia detection system uses deep learning to analyze chest X-ray images and predict whether pneumonia is present. By providing a confidence percentage, the system improves reliability and helps medical professionals make better decisions. This project demonstrates how artificial intelligence can be applied in healthcare to improve diagnosis and patient care.
+---
 
-## Installation and Usage
-1. Clone this repository.
-2. Install dependencies: `pip install -r requirements.txt`
-3. Run the Jupyter notebook `pneumonia_detection.ipynb` to train the model and make predictions.
+## Installation & Usage
 
-## Requirements
-- Python 3.7+
-- TensorFlow 2.x
-- Keras
-- OpenCV
-- NumPy
-- Matplotlib
-- Jupyter Notebook
+1. **Clone repository**:
+   ```bash
+   git clone https://github.com/sujan2431/pneumonia-detection-using-ai.git
+   cd pneumonia-detection-using-ai
+   ```
+
+2. **Install dependencies**:
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+3. **Prepare Dataset**:
+   ```bash
+   python prepare_kermany_dataset.py
+   ```
+
+4. **Train Model** (Optional):
+   ```bash
+   python train_multiclass_model.py
+   ```
+
+5. **Run Web Application**:
+   ```bash
+   python app.py
+   ```
+   Open **http://127.0.0.1:5000** in your browser.
+
+---
+
+## Patient PDF Report Feature
+The web app includes an integrated **Patient Form** collecting:
+- Patient Name, Patient ID, Age, Gender, Date
+- Generates a clinical **PDF Report** featuring:
+  - Patient & AI Analysis tables
+  - Embedded submitted X-ray image
+  - Class-tailored Impression & Recommendation
+  - Mandatory Medical Disclaimer box
+
+---
+
+## Medical Disclaimer
+> **Notice:** This AI-generated report and prediction system is intended strictly for research and educational decision support. It does **NOT** constitute a medical diagnosis. All outputs must be reviewed by a qualified doctor or radiologist.

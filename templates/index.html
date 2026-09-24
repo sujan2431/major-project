@@ -1,106 +1,524 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Pneumonia Detection System</title>
-    <!-- Google Fonts for Modern Typography -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PneumoDetect AI — Multi-Modal Pneumonia Screening System</title>
+  <meta name="description" content="AI-Based Pneumonia Detection with Confidence Percentage using Chest X-Ray, Cough Sound, and Breathing Sound Analysis.">
+
+  <!-- PWA Meta Tags & Manifest for Desktop Installation -->
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#3b82f6">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PneumoDetect AI">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-192.png') }}">
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='icons/favicon.png') }}">
+
+  <!-- Google Fonts & Stylesheet -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+
+  <!-- Socket.io client script for live doctor consultation -->
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
 </head>
 <body>
-    <div class="background-effects">
-        <div class="glow glow-1"></div>
-        <div class="glow glow-2"></div>
-        <div class="glow glow-3"></div>
+
+  <!-- Top Glass Navigation Bar -->
+  <nav class="navbar glass-panel">
+    <a href="#" class="brand-logo">
+      <div class="brand-icon">🫁</div>
+      <span>PneumoDetect <span style="color: var(--primary-cyan); font-weight: 400;">AI</span></span>
+    </a>
+    <div class="nav-actions">
+      <button id="btn-install-pwa" class="btn btn-install-pwa" style="display: none;">
+        💻 Install Desktop App
+      </button>
+      <button id="btn-open-assistant" class="btn btn-secondary">
+        💬 AI Assistant
+      </button>
+      <button id="btn-open-doctor" class="btn btn-doctor">
+        👨‍⚕️ Find Pulmonologists & Book Appointment
+      </button>
+    </div>
+  </nav>
+
+  <div class="app-container">
+
+    <!-- Hero Header -->
+    <header class="hero-section">
+      <span class="hero-tag">✨ Multi-Modal Deep Learning Platform</span>
+      <h1 class="hero-title">AI-Based Pneumonia Detection System</h1>
+      <p class="hero-subtitle">
+        Comprehensive screening combining Chest X-Ray Vision AI, Cough Audio Analysis, and Respiration Sound Diagnostics with confidence scoring & patient reporting.
+      </p>
+    </header>
+
+    <!-- Multi-Modal Input Cards Grid -->
+    <div class="input-grid">
+
+      <!-- Modality 1: Chest X-Ray Image Upload -->
+      <div class="input-card glass-panel">
+        <div class="card-header">
+          <div class="card-title-group">
+            <div class="modality-badge badge-xray">📸</div>
+            <h3 class="card-title">1. Chest X-Ray Image</h3>
+          </div>
+          <span style="font-size: 0.75rem; color: var(--text-dim);">CNN Model</span>
+        </div>
+
+        <div id="xray-dropzone" class="dropzone" title="Click or drag an image here">
+          <div id="xray-dropzone-content">
+            <div class="dropzone-icon">🫁</div>
+            <div class="dropzone-text">Drag & Drop Chest X-Ray Here</div>
+            <div class="dropzone-hint">JPG, PNG, BMP (PA View)</div>
+            <span class="dropzone-browse-btn">📂 Click to Browse File</span>
+          </div>
+          <img id="xray-preview" style="display:none; max-width:100%; max-height:160px; border-radius:8px; margin-top:0.5rem;" alt="X-Ray Preview">
+          <input type="file" id="xray-file-input" accept="image/*" style="display:none;">
+        </div>
+      </div>
+
+      <!-- Modality 2: Cough Sound Analysis -->
+      <div class="input-card glass-panel">
+        <div class="card-header">
+          <div class="card-title-group">
+            <div class="modality-badge badge-cough">🎙️</div>
+            <h3 class="card-title">2. Cough Sound Clip</h3>
+          </div>
+          <span style="font-size: 0.75rem; color: var(--text-dim);">5-10s Audio</span>
+        </div>
+
+        <div id="cough-dropzone" class="dropzone" title="Click or drag a cough audio file here">
+          <div class="dropzone-icon">🎙️</div>
+          <div class="dropzone-text">Drag & Drop Cough Audio Here</div>
+          <div id="cough-file-label" class="dropzone-hint">WAV, MP3, WEBM</div>
+          <span class="dropzone-browse-btn">📂 Click to Browse File</span>
+          <input type="file" id="cough-file-input" accept="audio/*" style="display:none;">
+        </div>
+
+        <div class="audio-controls">
+          <button id="btn-rec-cough" class="btn btn-secondary btn-rec">🎤 Mic Record</button>
+        </div>
+        <canvas id="cough-waveform" class="waveform-canvas"></canvas>
+      </div>
+
+      <!-- Modality 3: Breathing Sound Analysis -->
+      <div class="input-card glass-panel">
+        <div class="card-header">
+          <div class="card-title-group">
+            <div class="modality-badge badge-breath">🎧</div>
+            <h3 class="card-title">3. Breathing Sound Clip</h3>
+          </div>
+          <span style="font-size: 0.75rem; color: var(--text-dim);">Crackles / Wheeze</span>
+        </div>
+
+        <div id="breathing-dropzone" class="dropzone" title="Click or drag a breathing audio file here">
+          <div class="dropzone-icon">🌬️</div>
+          <div class="dropzone-text">Drag & Drop Breathing Audio Here</div>
+          <div id="breathing-file-label" class="dropzone-hint">WAV, MP3, WEBM</div>
+          <span class="dropzone-browse-btn">📂 Click to Browse File</span>
+          <input type="file" id="breathing-file-input" accept="audio/*" style="display:none;">
+        </div>
+
+        <div class="audio-controls">
+          <button id="btn-rec-breathing" class="btn btn-secondary btn-rec">🎤 Mic Record</button>
+        </div>
+        <canvas id="breathing-waveform" class="waveform-canvas"></canvas>
+      </div>
+
     </div>
 
-    <div class="container">
-        <header>
-            <div class="logo-icon">
-                <i class="fa-solid fa-lungs-virus"></i>
-            </div>
-            <h1>Pneumo<span class="highlight">Detect</span> AI</h1>
-            <p class="subtitle">Advanced Deep Learning Chest X-Ray Analysis</p>
-        </header>
-
-        <main class="glass-panel">
-            <div class="upload-section" id="upload-section">
-                <div class="upload-area" id="drop-zone">
-                    <input type="file" id="file-input" accept="image/jpeg, image/png, image/jpg" hidden>
-                    <div class="upload-icon">
-                        <i class="fa-solid fa-cloud-arrow-up"></i>
-                    </div>
-                    <h3>Drag & Drop Chest X-Ray</h3>
-                    <p>or click to browse files</p>
-                    <span class="file-formats">Supports JPG, PNG</span>
-                </div>
-            </div>
-            
-            <div class="preview-section hidden" id="preview-section">
-                <div class="image-wrapper">
-                    <img id="image-preview" src="" alt="X-Ray Preview">
-                    <button class="btn-icon remove-btn" id="remove-btn" title="Remove Image">
-                        <i class="fa-solid fa-xmark"></i>
-                    </button>
-                </div>
-                
-                <button class="btn-primary" id="analyze-btn">
-                    <i class="fa-solid fa-microchip"></i> Analyze Image
-                </button>
-            </div>
-
-            <!-- Loading Indicator -->
-            <div class="loading-state hidden" id="loading-state">
-                <div class="spinner"></div>
-                <p>AI Model Processing...</p>
-                <div class="loading-bar">
-                    <div class="loading-progress"></div>
-                </div>
-            </div>
-
-            <!-- Results Section -->
-            <div class="results-section hidden" id="results-section">
-                <h2 class="result-title">Analysis Result</h2>
-                
-                <div class="diagnosis-card" id="diagnosis-card">
-                    <div class="diagnosis-icon" id="diagnosis-icon">
-                        <i class="fa-solid fa-virus"></i>
-                    </div>
-                    <div class="diagnosis-info">
-                        <h3 id="result-status">Pneumonia Detected</h3>
-                        <p id="result-message">Signs of lung infection found.</p>
-                    </div>
-                </div>
-
-                <div class="confidence-container">
-                    <div class="confidence-header">
-                        <span>AI Confidence</span>
-                        <span id="confidence-value" class="highlight-text">92.5%</span>
-                    </div>
-                    <div class="progress-track">
-                        <div class="progress-fill" id="progress-fill"></div>
-                    </div>
-                </div>
-
-                <button class="btn-secondary" id="reset-btn">
-                    <i class="fa-solid fa-rotate-right"></i> Analyze Another Image
-                </button>
-            </div>
-            
-            <!-- Error Message Box -->
-            <div class="error-message hidden" id="error-message">
-                <i class="fa-solid fa-circle-exclamation"></i>
-                <span id="error-text">An error occurred.</span>
-            </div>
-        </main>
-
-        <footer>
-            <p>Powered by Convolutional Neural Networks & Flask</p>
-        </footer>
+    <!-- Patient Demographic Information Form -->
+    <div class="glass-panel" style="padding: 1.5rem; margin-bottom: 2rem;">
+      <h3 style="font-family: var(--font-heading); margin-bottom: 1rem; font-size: 1.1rem; color: var(--primary-cyan);">
+        📋 Patient Information (For PDF Clinical Report)
+      </h3>
+      <div class="patient-form-grid">
+        <div class="form-group">
+          <label class="form-label" for="input-patient-name">Patient Full Name</label>
+          <input type="text" id="input-patient-name" class="form-input" placeholder="e.g. John Doe" value="John Doe">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="input-patient-id">Patient ID Number</label>
+          <input type="text" id="input-patient-id" class="form-input" placeholder="e.g. PT-94821" value="PT-94821">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="input-patient-age">Age</label>
+          <input type="text" id="input-patient-age" class="form-input" placeholder="e.g. 42" value="42">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="input-patient-gender">Gender</label>
+          <select id="input-patient-gender" class="form-input">
+            <option value="Male">Male</option>
+            <option value="Female">Female</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="input-patient-date">Examination Date</label>
+          <input type="date" id="input-patient-date" class="form-input">
+        </div>
+      </div>
     </div>
 
-    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+    <!-- Main Action Button -->
+    <div class="action-bar">
+      <button id="btn-analyze-all" class="btn btn-primary" style="padding: 0.85rem 2.2rem; font-size: 1rem;">
+        🔬 Run Multi-Modal AI Screening
+      </button>
+    </div>
+
+    <!-- UNIFIED RESULTS DASHBOARD SECTION -->
+    <section id="results-dashboard" class="results-dashboard">
+
+      <!-- Overall Clinical Impression Banner -->
+      <div id="overall-banner" class="overall-banner banner-low">
+        <div class="banner-content">
+          <h3 id="banner-title">Multi-Modal Screening Completed</h3>
+          <p id="banner-text">Evaluating combined features across X-Ray vision, cough acoustics, and lung sounds.</p>
+        </div>
+        <button id="btn-banner-doctor" class="btn btn-doctor">
+          👨‍⚕️ Consult Doctor Now
+        </button>
+      </div>
+
+      <!-- Results Grid Cards -->
+      <div class="results-grid">
+
+        <!-- Result Card 1: X-Ray -->
+        <div id="res-xray-card" class="result-card glass-panel">
+          <div class="card-header">
+            <h4 class="card-title">📸 Chest X-Ray</h4>
+            <span class="result-badge badge-normal">Pending</span>
+          </div>
+
+          <div class="confidence-meter-container">
+            <div class="confidence-radial" style="--val: 0;">
+              <span class="confidence-val">0%</span>
+            </div>
+            <div class="meter-details">
+              <div class="meter-label">Model Confidence</div>
+              <div class="meter-class">Not Evaluated</div>
+            </div>
+          </div>
+          <p class="card-desc" style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;"></p>
+        </div>
+
+        <!-- Result Card 2: Cough Sound -->
+        <div id="res-cough-card" class="result-card glass-panel">
+          <div class="card-header">
+            <h4 class="card-title">🎙️ Cough Acoustics</h4>
+            <span class="result-badge badge-normal">Pending</span>
+          </div>
+
+          <div class="confidence-meter-container">
+            <div class="confidence-radial" style="--val: 0;">
+              <span class="confidence-val">0%</span>
+            </div>
+            <div class="meter-details">
+              <div class="meter-label">Audio Risk Level</div>
+              <div class="meter-class">Not Evaluated</div>
+            </div>
+          </div>
+          <p class="card-desc" style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;"></p>
+        </div>
+
+        <!-- Result Card 3: Breathing Sound -->
+        <div id="res-breathing-card" class="result-card glass-panel">
+          <div class="card-header">
+            <h4 class="card-title">🎧 Breathing Sound</h4>
+            <span class="result-badge badge-normal">Pending</span>
+          </div>
+
+          <div class="confidence-meter-container">
+            <div class="confidence-radial" style="--val: 0;">
+              <span class="confidence-val">0%</span>
+            </div>
+            <div class="meter-details">
+              <div class="meter-label">Lung Adventitious Sounds</div>
+              <div class="meter-class">Not Evaluated</div>
+            </div>
+          </div>
+          <p class="card-desc" style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;"></p>
+        </div>
+
+      </div>
+
+      <!-- PDF Download & Email Buttons -->
+      <div style="display: flex; gap: 1rem; justify-content: center; align-items: center; margin-top: 2rem; flex-wrap: wrap;">
+        <button id="btn-download-pdf" class="btn btn-secondary" style="padding: 0.85rem 2rem;">
+          📄 Download Patient PDF Report
+        </button>
+        <button id="btn-open-email-modal" class="btn btn-primary" style="padding: 0.85rem 2rem; background: linear-gradient(135deg, #ea4335, #c5221f); box-shadow: 0 4px 15px rgba(234, 67, 53, 0.4);">
+          📧 Send Report via Gmail
+        </button>
+      </div>
+
+    </section>
+
+  </div>
+
+  <!-- AI Health Assistant Chatbot Modal -->
+  <div id="chatbot-modal" class="modal-overlay">
+    <div class="chat-modal-panel glass-panel">
+      <div class="chat-header">
+        <div class="chat-title">
+          <span>🤖 AI Health Assistant</span>
+        </div>
+        <button id="btn-close-assistant" class="btn-close">&times;</button>
+      </div>
+      <div id="chat-messages" class="chat-messages">
+        <div class="chat-msg msg-assistant">
+          Hello! I am your AI Pneumonia Health Assistant. Ask me to explain your X-Ray, Cough sound, or Breathing sound results, or ask general questions about pneumonia symptoms.
+        </div>
+      </div>
+      <div class="chat-input-bar">
+        <input type="text" id="chat-input-text" placeholder="Type your message or question...">
+        <button id="btn-chat-send" class="btn btn-primary">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- India Pulmonologist Directory & Consultation Modal -->
+  <div id="doctor-modal" class="modal-overlay">
+    <div class="doctor-modal-panel glass-panel">
+      
+      <!-- Modal Header -->
+      <div class="chat-header">
+        <div class="chat-title">
+          <span>👨‍⚕️ India Pulmonologist Directory & Consultation</span>
+        </div>
+        <button id="btn-close-doctor" class="btn-close">&times;</button>
+      </div>
+
+      <!-- Navigation Tabs: Directory vs Live Consultation -->
+      <div class="doctor-tabs">
+        <button id="tab-btn-directory" class="doc-tab-btn active">🏥 Find Pulmonologist & Book</button>
+        <button id="tab-btn-chat" class="doc-tab-btn">💬 Live Tele-Consult Chat</button>
+      </div>
+
+      <!-- TAB 1: Pulmonologist Directory & Booking -->
+      <div id="tab-content-directory" class="doc-tab-content active">
+        <!-- Search & City Filter Bar -->
+        <div class="directory-filter-bar">
+          <div class="search-input-wrapper">
+            <input type="text" id="doc-search-input" placeholder="🔍 Search doctor by name, hospital, or city (e.g. Bangalore, Delhi, Mumbai)...">
+          </div>
+          <div id="city-pills-container" class="city-pills">
+            <span class="city-pill active" data-city="all">All India</span>
+            <!-- Dynamically populated city pills -->
+          </div>
+        </div>
+
+        <!-- Pulmonologist Cards Grid -->
+        <div id="pulmonologist-grid" class="pulmonologist-grid">
+          <!-- Dynamically populated from /api/doctors -->
+        </div>
+      </div>
+
+      <!-- TAB 2: Live Consultation Chat Room -->
+      <div id="tab-content-chat" class="doc-tab-content" style="display: none;">
+        <div style="padding: 0.75rem 1.25rem; border-bottom: 1px solid var(--border-glass); background: rgba(15, 23, 42, 0.4);">
+          <div class="doctor-card-mini">
+            <div class="doctor-info">
+              <h4 style="margin:0; font-size:1rem; color:var(--text-light);">Dr. Arvind Kumar & Duty Pulmonologists</h4>
+              <p style="margin:0; font-size:0.8rem; color:var(--text-muted);">Chest Surgery Institute & All-India Tele-Respiratory Care</p>
+            </div>
+            <span style="font-size: 0.75rem; color: #10b981; font-weight: 600;">● Online Channel</span>
+          </div>
+        </div>
+        <div id="doctor-chat-messages" class="chat-messages">
+          <div class="chat-msg msg-doctor">
+            Welcome to the AI & Medical Consultation Channel. You can share your screening results with an on-call pulmonologist for live guidance.
+          </div>
+        </div>
+        <div class="chat-input-bar">
+          <input type="text" id="doc-chat-input" placeholder="Type message to pulmonologist...">
+          <button id="btn-doc-chat-send" class="btn btn-doctor">Send</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Appointment Booking Form Modal -->
+  <div id="appointment-modal" class="modal-overlay">
+    <div class="booking-modal-panel glass-panel">
+      <div class="chat-header">
+        <div class="chat-title">
+          <span>📅 Book Consultation Appointment</span>
+        </div>
+        <button id="btn-close-appointment" class="btn-close">&times;</button>
+      </div>
+
+      <div class="booking-modal-body">
+        <!-- Selected Doctor Card Header -->
+        <div id="booking-doctor-header" class="selected-doc-summary">
+          <!-- Dynamically populated -->
+        </div>
+
+        <form id="appointment-form">
+          <input type="hidden" id="book-doc-id">
+          
+          <div class="patient-form-grid" style="grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem;">
+            <div class="form-group">
+              <label class="form-label" for="book-patient-name">Patient Full Name *</label>
+              <input type="text" id="book-patient-name" class="form-input" required placeholder="e.g. Ramesh Kumar">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="book-patient-phone">Phone Number (India +91) *</label>
+              <input type="tel" id="book-patient-phone" class="form-input" required placeholder="e.g. +91 98765 43210">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="book-patient-email">Email Address</label>
+              <input type="email" id="book-patient-email" class="form-input" placeholder="patient@example.com">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="book-consult-mode">Consultation Mode *</label>
+              <select id="book-consult-mode" class="form-input">
+                <option value="Video Consult">📹 Online Video Consultation</option>
+                <option value="In-Person Hospital Visit">🏥 In-Person Hospital Visit</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="book-date">Preferred Appointment Date *</label>
+              <input type="date" id="book-date" class="form-input" required>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="book-slot">Available Time Slot *</label>
+              <select id="book-slot" class="form-input" required>
+                <option value="10:00 AM - 10:30 AM">10:00 AM - 10:30 AM (Morning)</option>
+                <option value="11:30 AM - 12:00 PM">11:30 AM - 12:00 PM (Morning)</option>
+                <option value="02:30 PM - 03:00 PM">02:30 PM - 03:00 PM (Afternoon)</option>
+                <option value="04:30 PM - 05:00 PM">04:30 PM - 05:00 PM (Evening)</option>
+                <option value="06:30 PM - 07:00 PM">06:30 PM - 07:00 PM (Evening)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-top: 1rem;">
+            <label class="form-label" for="book-symptoms">Chief Complaints / Symptoms</label>
+            <textarea id="book-symptoms" class="form-input" rows="2" placeholder="e.g. Persistent cough, mild fever, chest congestion, review of CXR screening report"></textarea>
+          </div>
+
+          <div class="action-bar" style="margin-top: 1.5rem;">
+            <button type="submit" id="btn-submit-booking" class="btn btn-doctor" style="width: 100%; justify-content: center; padding: 0.85rem;">
+              ✅ Confirm & Generate Appointment Receipt
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Appointment Booking Confirmation Receipt Modal -->
+  <div id="booking-success-modal" class="modal-overlay">
+    <div class="booking-receipt-panel glass-panel">
+      <div class="chat-header">
+        <div class="chat-title">
+          <span>🎉 Appointment Booking Confirmed</span>
+        </div>
+        <button id="btn-close-receipt" class="btn-close">&times;</button>
+      </div>
+
+      <div class="receipt-body">
+        <div class="receipt-ticket">
+          <div class="ticket-header">
+            <div>
+              <div class="ticket-badge">INDIAN MEDICAL APPOINTMENT</div>
+              <h3 id="receipt-doc-name" style="margin: 0.3rem 0; color: var(--text-light);">Dr. Arvind Kumar</h3>
+              <p id="receipt-doc-hospital" style="margin: 0; font-size: 0.85rem; color: var(--primary-cyan);">Medanta The Medicity · Delhi NCR</p>
+            </div>
+            <div class="ticket-token">
+              <span style="font-size: 0.7rem; text-transform: uppercase;">Token</span>
+              <strong id="receipt-token">T-04</strong>
+            </div>
+          </div>
+
+          <div class="ticket-divider"></div>
+
+          <div class="ticket-details-grid">
+            <div>
+              <span class="detail-label">Appointment Reference ID</span>
+              <strong id="receipt-apt-id" class="detail-value text-cyan">APT-IN-94821</strong>
+            </div>
+            <div>
+              <span class="detail-label">Patient Name</span>
+              <strong id="receipt-patient-name" class="detail-value">Ramesh Kumar</strong>
+            </div>
+            <div>
+              <span class="detail-label">Date & Time Slot</span>
+              <strong id="receipt-datetime" class="detail-value">2026-09-02 | 10:00 AM</strong>
+            </div>
+            <div>
+              <span class="detail-label">Mode & Fee</span>
+              <strong id="receipt-mode-fee" class="detail-value">Video Consult (₹1500)</strong>
+            </div>
+            <div style="grid-column: span 2;">
+              <span class="detail-label">Contact Phone</span>
+              <strong id="receipt-phone" class="detail-value">+91 98765 43210</strong>
+            </div>
+          </div>
+        </div>
+
+        <div style="text-align: center; margin-top: 1.5rem;">
+          <button id="btn-print-receipt" class="btn btn-secondary" onclick="window.print()">🖨️ Print / Download Confirmation Ticket</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Email Patient Report via Gmail Modal -->
+  <div id="email-modal" class="modal-overlay">
+    <div class="doctor-modal-panel glass-panel" style="max-width: 580px;">
+      <div class="chat-header">
+        <div class="chat-title">
+          <span>📧 Send Patient Screening Report via Gmail</span>
+        </div>
+        <button id="btn-close-email-modal" class="btn-close">&times;</button>
+      </div>
+
+      <div style="padding: 1.5rem;">
+        <div style="margin-bottom: 1rem; background: rgba(59, 130, 246, 0.1); border-left: 4px solid var(--primary-cyan); padding: 0.8rem 1rem; border-radius: 6px; font-size: 0.85rem; color: var(--text-light);">
+          ℹ️ Send the AI-generated PDF screening report directly to the patient or consulting clinician via Gmail.
+        </div>
+
+        <div class="form-group" style="margin-bottom: 1rem;">
+          <label for="email-recipient-input">Recipient Email Address (Gmail):</label>
+          <input type="email" id="email-recipient-input" class="form-input" placeholder="e.g. patient@gmail.com or doctor@gmail.com" required>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 1rem;">
+          <label for="email-subject-input">Subject Line:</label>
+          <input type="text" id="email-subject-input" class="form-input" value="PneumoDetect AI Patient Screening Report">
+        </div>
+
+        <div class="form-group" style="margin-bottom: 1.5rem;">
+          <label for="email-notes-input">Clinical Notes / Custom Message (Optional):</label>
+          <textarea id="email-notes-input" class="form-input" rows="3" placeholder="Add additional clinical notes or symptoms summary for the recipient..."></textarea>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+          <button id="btn-send-email-smtp" class="btn btn-primary" style="background: linear-gradient(135deg, #ea4335, #c5221f); width: 100%; justify-content: center; padding: 0.8rem;">
+            ✉️ Send Direct Email (Attach PDF Report)
+          </button>
+
+          <button id="btn-open-gmail-web" class="btn btn-secondary" style="width: 100%; justify-content: center; padding: 0.8rem; border-color: #ea4335; color: #f87171;">
+            📩 Open in Gmail Web Compose
+          </button>
+        </div>
+
+        <div id="email-status-msg" style="margin-top: 1rem; text-align: center; font-size: 0.85rem; font-weight: 500;"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
 </body>
 </html>

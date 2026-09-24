@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login - PneumoDetect AI</title>
+  
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="manifest" href="/manifest.json">
+
+  <script>
+    // Capture PWA install prompt at the earliest possible stage in head
+    window.deferredPWAEvent = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      window.deferredPWAEvent = e;
+      console.log('[PWA] beforeinstallprompt captured in HEAD!');
+    });
+
+    // Register Service Worker immediately
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js')
+        .then(reg => console.log('[PWA] SW registered:', reg.scope))
+        .catch(err => console.error('[PWA] SW error:', err));
+    }
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100vw !important;
+      height: 100vh !important;
+      min-height: 100vh !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      overflow: hidden !important;
+      position: relative !important;
+      background: radial-gradient(circle at top right, #0f172a, #020617) !important;
+      font-family: 'Outfit', sans-serif !important;
+    }
+
+    /* Absolute Centering for Login Container */
+    .login-container {
+      position: absolute !important;
+      top: 50% !important;
+      left: 50% !important;
+      transform: translate(-50%, -50%) !important;
+      width: 90% !important;
+      max-width: 440px !important;
+      padding: 2.2rem 2rem !important;
+      text-align: center !important;
+      z-index: 10 !important;
+      box-sizing: border-box !important;
+      margin: 0 !important;
+      animation: slideUpCenter 0.6s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    }
+
+    /* Background Glow Blobs */
+    .bg-blob-1 {
+      position: fixed;
+      top: -15vw;
+      left: -15vw;
+      width: 50vw;
+      height: 50vw;
+      background: radial-gradient(circle, rgba(59, 130, 246, 0.25) 0%, rgba(0,0,0,0) 70%);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .bg-blob-2 {
+      position: fixed;
+      bottom: -15vw;
+      right: -15vw;
+      width: 45vw;
+      height: 45vw;
+      background: radial-gradient(circle, rgba(6, 182, 212, 0.25) 0%, rgba(0,0,0,0) 70%);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .brand-logo {
+      font-size: 2.8rem;
+      margin-bottom: 0.3rem;
+      display: inline-block;
+      animation: float 4s ease-in-out infinite;
+    }
+
+    @keyframes float {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+
+    .login-header h1 {
+      margin-bottom: 0.3rem;
+      background: linear-gradient(135deg, #38bdf8, #818cf8, #c084fc);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      font-weight: 700;
+      font-size: 2rem;
+      letter-spacing: -0.5px;
+    }
+
+    .login-header p {
+      color: #94a3b8;
+      margin-bottom: 1.5rem;
+      font-size: 0.95rem;
+    }
+
+    /* Role Toggle Switch */
+    .role-toggle {
+      display: flex;
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 30px;
+      padding: 0.3rem;
+      margin-bottom: 1.5rem;
+      position: relative;
+    }
+
+    .role-btn {
+      flex: 1;
+      padding: 0.7rem 1rem;
+      border: none;
+      background: transparent;
+      color: #94a3b8;
+      font-weight: 600;
+      font-size: 0.95rem;
+      border-radius: 25px;
+      cursor: pointer;
+      z-index: 2;
+      transition: all 0.3s ease;
+      font-family: inherit;
+    }
+
+    .role-btn.active {
+      color: #ffffff;
+      text-shadow: 0 0 10px rgba(255, 255, 255, 0.3);
+    }
+
+    .role-slider {
+      position: absolute;
+      top: 0.3rem;
+      left: 0.3rem;
+      width: calc(50% - 0.3rem);
+      height: calc(100% - 0.6rem);
+      background: linear-gradient(135deg, #3b82f6, #06b6d4);
+      border-radius: 25px;
+      box-shadow: 0 4px 15px rgba(6, 182, 212, 0.35);
+      transition: all 0.35s cubic-bezier(0.4, 0.0, 0.2, 1);
+      z-index: 1;
+    }
+
+    .login-form {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      text-align: left;
+    }
+
+    .input-group label {
+      display: block;
+      margin-bottom: 0.4rem;
+      color: #e2e8f0;
+      font-size: 0.88rem;
+      font-weight: 500;
+    }
+
+    .login-input {
+      width: 100%;
+      padding: 0.85rem 1rem;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 12px;
+      color: white;
+      font-family: inherit;
+      font-size: 0.95rem;
+      transition: all 0.3s ease;
+      box-sizing: border-box;
+    }
+
+    .login-input:focus {
+      outline: none;
+      border-color: #06b6d4;
+      box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.25);
+      background: rgba(0, 0, 0, 0.55);
+    }
+
+    .btn-login {
+      margin-top: 0.5rem;
+      width: 100%;
+      padding: 0.9rem;
+      font-size: 1.05rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.6rem;
+      cursor: pointer;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #3b82f6, #06b6d4);
+      border: none;
+      color: white;
+      font-weight: 600;
+      transition: all 0.3s ease;
+      box-shadow: 0 4px 20px rgba(59, 130, 246, 0.3);
+    }
+
+    .btn-login:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 25px rgba(6, 182, 212, 0.45);
+    }
+
+    /* Install PWA Button Styling */
+    .pwa-divider {
+      display: flex;
+      align-items: center;
+      text-align: center;
+      margin: 1.2rem 0 0.8rem 0;
+      color: #64748b;
+      font-size: 0.78rem;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+
+    .pwa-divider::before,
+    .pwa-divider::after {
+      content: '';
+      flex: 1;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .pwa-divider span {
+      padding: 0 0.75rem;
+    }
+
+    .btn-install-pwa {
+      width: 100%;
+      padding: 0.8rem 1rem;
+      font-size: 0.95rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.6rem;
+      cursor: pointer;
+      border-radius: 12px;
+      background: rgba(6, 182, 212, 0.15);
+      border: 1px solid rgba(6, 182, 212, 0.4);
+      color: #e2e8f0;
+      font-weight: 600;
+      font-family: inherit;
+      transition: all 0.3s ease;
+      box-shadow: 0 0 15px rgba(6, 182, 212, 0.2);
+    }
+
+    .btn-install-pwa:hover {
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.3), rgba(59, 130, 246, 0.3));
+      border-color: #38bdf8;
+      color: #ffffff;
+      transform: translateY(-2px);
+      box-shadow: 0 4px 20px rgba(6, 182, 212, 0.4);
+    }
+
+    @keyframes slideUpCenter {
+      from { opacity: 0; transform: translate(-50%, -40%); }
+      to { opacity: 1; transform: translate(-50%, -50%); }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Background Ambient Glow -->
+  <div class="bg-blob-1"></div>
+  <div class="bg-blob-2"></div>
+
+  <!-- Centered Login Box -->
+  <div class="glass-panel login-container">
+    <div class="login-header">
+      <div class="brand-logo">🫁</div>
+      <h1>PneumoDetect AI</h1>
+      <p>Secure Healthcare Portal</p>
+    </div>
+
+    <div class="role-toggle">
+      <div class="role-slider" id="role-slider"></div>
+      <button class="role-btn active" id="btn-patient" onclick="setRole('patient')">🧑 Patient</button>
+      <button class="role-btn" id="btn-doctor" onclick="setRole('doctor')">👨‍⚕️ Doctor</button>
+    </div>
+
+    <form class="login-form" action="/login" method="POST">
+      <input type="hidden" name="role" id="role-input" value="patient">
+      
+      <div class="input-group">
+        <label for="username">Username / ID</label>
+        <input type="text" id="username" name="username" class="login-input" placeholder="Enter your username" required autocomplete="username">
+      </div>
+      
+      <div class="input-group">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" class="login-input" placeholder="••••••••" required autocomplete="current-password">
+      </div>
+
+      <button type="submit" class="btn-login">
+        Secure Login ➔
+      </button>
+    </form>
+
+    <!-- Install App Section Below Gateway Form -->
+    <div class="pwa-divider"><span>OR</span></div>
+    
+    <button type="button" id="btn-install-app" class="btn-install-pwa" onclick="triggerPWAInstall()">
+      <span style="font-size: 1.1rem;">📲</span> Install PneumoDetect App
+    </button>
+  </div>
+
+  <script>
+    function setRole(role) {
+      const slider = document.getElementById('role-slider');
+      const btnPatient = document.getElementById('btn-patient');
+      const btnDoctor = document.getElementById('btn-doctor');
+      const roleInput = document.getElementById('role-input');
+
+      roleInput.value = role;
+
+      if (role === 'doctor') {
+        slider.style.transform = 'translateX(100%)';
+        btnPatient.classList.remove('active');
+        btnDoctor.classList.add('active');
+      } else {
+        slider.style.transform = 'translateX(0)';
+        btnPatient.classList.add('active');
+        btnDoctor.classList.remove('active');
+      }
+    }
+
+    async function triggerPWAInstall() {
+      const installBtn = document.getElementById('btn-install-app');
+      
+      if (window.deferredPWAEvent) {
+        window.deferredPWAEvent.prompt();
+        const choice = await window.deferredPWAEvent.userChoice;
+        if (choice.outcome === 'accepted') {
+          console.log('[PWA] User accepted installation prompt');
+          if (installBtn) {
+            installBtn.innerText = '✅ App Installed';
+            installBtn.disabled = true;
+          }
+        }
+        window.deferredPWAEvent = null;
+      } else {
+        // DIRECT 1-CLICK ACTION: Launch standalone app directly on single click!
+        launchStandaloneApp();
+      }
+    }
+
+    function launchStandaloneApp() {
+      window.open('/dashboard', 'PneumoDetectApp', 'width=1360,height=880,menubar=no,toolbar=no,location=no,status=no,resizable=yes');
+    }
+
+    window.addEventListener('appinstalled', () => {
+      console.log('[PWA] App successfully installed!');
+      const installBtn = document.getElementById('btn-install-app');
+      if (installBtn) {
+        installBtn.innerText = '✅ App Installed';
+        installBtn.disabled = true;
+      }
+    });
+  </script>
+</body>
+</html>

@@ -5,6 +5,15 @@ env/
 Lib/
 Scripts/
 
+# Datasets and zip files
+dataset/
+*.zip
+*.tar.gz
+
+# Uploads directory contents
+static/uploads/*
+!static/uploads/.gitkeep
+
 # Python cache
 __pycache__/
 *.pyc
@@ -19,9 +28,6 @@ python-portable/
 python-portable.zip
 get-pip.py
 
-# Large model files (tracked via Git LFS or excluded)
-# pneumonia_model.h5
-
 # OS files
 .DS_Store
 Thumbs.db
@@ -29,3 +35,4 @@ Thumbs.db
 # IDE files
 .vscode/
 .idea/
+
