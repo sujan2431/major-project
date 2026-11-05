@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PneumoDetect AI — Multi-Modal Pneumonia Screening System</title>
-  <meta name="description" content="AI-Based Pneumonia Detection with Confidence Percentage using Chest X-Ray, Cough Sound, and Breathing Sound Analysis.">
+  <meta name="description" content="AI-Based Pneumonia Detection with Confidence Percentage using Chest X-Ray Analysis powered by Deep Learning.">
 
   <!-- PWA Meta Tags & Manifest for Desktop Installation -->
   <link rel="manifest" href="/manifest.json">
@@ -47,24 +47,24 @@
 
     <!-- Hero Header -->
     <header class="hero-section">
-      <span class="hero-tag">✨ Multi-Modal Deep Learning Platform</span>
+      <span class="hero-tag">✨ Deep Learning X-Ray Analysis Platform</span>
       <h1 class="hero-title">AI-Based Pneumonia Detection System</h1>
       <p class="hero-subtitle">
-        Comprehensive screening combining Chest X-Ray Vision AI, Cough Audio Analysis, and Respiration Sound Diagnostics with confidence scoring & patient reporting.
+        Advanced chest X-Ray screening powered by CNN deep learning — detecting Normal, Bacterial &amp; Viral Pneumonia with confidence scoring &amp; downloadable patient reports.
       </p>
     </header>
 
-    <!-- Multi-Modal Input Cards Grid -->
-    <div class="input-grid">
+    <!-- X-Ray Upload Card -->
+    <div class="input-grid" style="grid-template-columns: 1fr; max-width: 600px; margin: 0 auto 2rem;">
 
       <!-- Modality 1: Chest X-Ray Image Upload -->
       <div class="input-card glass-panel">
         <div class="card-header">
           <div class="card-title-group">
             <div class="modality-badge badge-xray">📸</div>
-            <h3 class="card-title">1. Chest X-Ray Image</h3>
+            <h3 class="card-title">Chest X-Ray Image</h3>
           </div>
-          <span style="font-size: 0.75rem; color: var(--text-dim);">CNN Model</span>
+          <span style="font-size: 0.75rem; color: var(--text-dim);">CNN Deep Learning Model</span>
         </div>
 
         <div id="xray-dropzone" class="dropzone" title="Click or drag an image here">
@@ -77,54 +77,17 @@
           <img id="xray-preview" style="display:none; max-width:100%; max-height:160px; border-radius:8px; margin-top:0.5rem;" alt="X-Ray Preview">
           <input type="file" id="xray-file-input" accept="image/*" style="display:none;">
         </div>
-      </div>
 
-      <!-- Modality 2: Cough Sound Analysis -->
-      <div class="input-card glass-panel">
-        <div class="card-header">
-          <div class="card-title-group">
-            <div class="modality-badge badge-cough">🎙️</div>
-            <h3 class="card-title">2. Cough Sound Clip</h3>
+        <!-- Non-X-ray Rejection Error Banner -->
+        <div id="xray-error-alert" style="display: none; margin-top: 1rem; padding: 0.9rem 1.1rem; background: rgba(239, 68, 68, 0.15); border: 1.5px solid #ef4444; border-radius: 8px; color: #fca5a5; font-size: 0.88rem; line-height: 1.45;">
+          <div style="display: flex; align-items: flex-start; gap: 0.75rem;">
+            <span style="font-size: 1.3rem;">🚫</span>
+            <div style="flex: 1;">
+              <strong style="color: #ef4444; font-size: 0.95rem; display: block; margin-bottom: 0.25rem;">Non-X-Ray Image Detected</strong>
+              <span id="xray-error-msg">Only genuine chest X-ray images can be analyzed. Please upload a standard chest radiograph.</span>
+            </div>
           </div>
-          <span style="font-size: 0.75rem; color: var(--text-dim);">5-10s Audio</span>
         </div>
-
-        <div id="cough-dropzone" class="dropzone" title="Click or drag a cough audio file here">
-          <div class="dropzone-icon">🎙️</div>
-          <div class="dropzone-text">Drag & Drop Cough Audio Here</div>
-          <div id="cough-file-label" class="dropzone-hint">WAV, MP3, WEBM</div>
-          <span class="dropzone-browse-btn">📂 Click to Browse File</span>
-          <input type="file" id="cough-file-input" accept="audio/*" style="display:none;">
-        </div>
-
-        <div class="audio-controls">
-          <button id="btn-rec-cough" class="btn btn-secondary btn-rec">🎤 Mic Record</button>
-        </div>
-        <canvas id="cough-waveform" class="waveform-canvas"></canvas>
-      </div>
-
-      <!-- Modality 3: Breathing Sound Analysis -->
-      <div class="input-card glass-panel">
-        <div class="card-header">
-          <div class="card-title-group">
-            <div class="modality-badge badge-breath">🎧</div>
-            <h3 class="card-title">3. Breathing Sound Clip</h3>
-          </div>
-          <span style="font-size: 0.75rem; color: var(--text-dim);">Crackles / Wheeze</span>
-        </div>
-
-        <div id="breathing-dropzone" class="dropzone" title="Click or drag a breathing audio file here">
-          <div class="dropzone-icon">🌬️</div>
-          <div class="dropzone-text">Drag & Drop Breathing Audio Here</div>
-          <div id="breathing-file-label" class="dropzone-hint">WAV, MP3, WEBM</div>
-          <span class="dropzone-browse-btn">📂 Click to Browse File</span>
-          <input type="file" id="breathing-file-input" accept="audio/*" style="display:none;">
-        </div>
-
-        <div class="audio-controls">
-          <button id="btn-rec-breathing" class="btn btn-secondary btn-rec">🎤 Mic Record</button>
-        </div>
-        <canvas id="breathing-waveform" class="waveform-canvas"></canvas>
       </div>
 
     </div>
@@ -165,7 +128,7 @@
     <!-- Main Action Button -->
     <div class="action-bar">
       <button id="btn-analyze-all" class="btn btn-primary" style="padding: 0.85rem 2.2rem; font-size: 1rem;">
-        🔬 Run Multi-Modal AI Screening
+        🔬 Analyze X-Ray with AI
       </button>
     </div>
 
@@ -175,21 +138,21 @@
       <!-- Overall Clinical Impression Banner -->
       <div id="overall-banner" class="overall-banner banner-low">
         <div class="banner-content">
-          <h3 id="banner-title">Multi-Modal Screening Completed</h3>
-          <p id="banner-text">Evaluating combined features across X-Ray vision, cough acoustics, and lung sounds.</p>
+          <h3 id="banner-title">X-Ray Analysis Completed</h3>
+          <p id="banner-text">AI is evaluating radiographic features across the chest X-Ray for pneumonia indicators.</p>
         </div>
         <button id="btn-banner-doctor" class="btn btn-doctor">
           👨‍⚕️ Consult Doctor Now
         </button>
       </div>
 
-      <!-- Results Grid Cards -->
-      <div class="results-grid">
+      <!-- X-Ray Result Card -->
+      <div class="results-grid" style="grid-template-columns: 1fr; max-width: 600px; margin: 0 auto;">
 
-        <!-- Result Card 1: X-Ray -->
+        <!-- Result Card: X-Ray -->
         <div id="res-xray-card" class="result-card glass-panel">
           <div class="card-header">
-            <h4 class="card-title">📸 Chest X-Ray</h4>
+            <h4 class="card-title">📸 Chest X-Ray Analysis</h4>
             <span class="result-badge badge-normal">Pending</span>
           </div>
 
@@ -199,44 +162,6 @@
             </div>
             <div class="meter-details">
               <div class="meter-label">Model Confidence</div>
-              <div class="meter-class">Not Evaluated</div>
-            </div>
-          </div>
-          <p class="card-desc" style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;"></p>
-        </div>
-
-        <!-- Result Card 2: Cough Sound -->
-        <div id="res-cough-card" class="result-card glass-panel">
-          <div class="card-header">
-            <h4 class="card-title">🎙️ Cough Acoustics</h4>
-            <span class="result-badge badge-normal">Pending</span>
-          </div>
-
-          <div class="confidence-meter-container">
-            <div class="confidence-radial" style="--val: 0;">
-              <span class="confidence-val">0%</span>
-            </div>
-            <div class="meter-details">
-              <div class="meter-label">Audio Risk Level</div>
-              <div class="meter-class">Not Evaluated</div>
-            </div>
-          </div>
-          <p class="card-desc" style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;"></p>
-        </div>
-
-        <!-- Result Card 3: Breathing Sound -->
-        <div id="res-breathing-card" class="result-card glass-panel">
-          <div class="card-header">
-            <h4 class="card-title">🎧 Breathing Sound</h4>
-            <span class="result-badge badge-normal">Pending</span>
-          </div>
-
-          <div class="confidence-meter-container">
-            <div class="confidence-radial" style="--val: 0;">
-              <span class="confidence-val">0%</span>
-            </div>
-            <div class="meter-details">
-              <div class="meter-label">Lung Adventitious Sounds</div>
               <div class="meter-class">Not Evaluated</div>
             </div>
           </div>
@@ -270,7 +195,7 @@
       </div>
       <div id="chat-messages" class="chat-messages">
         <div class="chat-msg msg-assistant">
-          Hello! I am your AI Pneumonia Health Assistant. Ask me to explain your X-Ray, Cough sound, or Breathing sound results, or ask general questions about pneumonia symptoms.
+          Hello! I am your AI Pneumonia Health Assistant. Ask me to explain your X-Ray results or ask general questions about pneumonia symptoms, treatment, and prevention.
         </div>
       </div>
       <div class="chat-input-bar">

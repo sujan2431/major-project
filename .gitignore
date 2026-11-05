@@ -5,6 +5,15 @@ env/
 Lib/
 Scripts/
 
+# Environment secrets
+.env
+
+# Large trained models (>50MB / >100MB blocked by GitHub)
+densenet121_pneumonia.h5
+efficientnetb3_pneumonia.h5
+pneumonia_model_efficientnet.h5
+pneumonia_model_efficientnet_backup.h5
+
 # Datasets and zip files
 dataset/
 *.zip
@@ -35,4 +44,5 @@ Thumbs.db
 # IDE files
 .vscode/
 .idea/
+
 

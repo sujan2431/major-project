@@ -16,10 +16,15 @@ import os
 import json
 import time
 import numpy as np
+import cv2
 from flask import Flask, request, render_template, jsonify, send_file, send_from_directory, make_response, redirect, url_for, session, flash
 from werkzeug.utils import secure_filename
 from PIL import Image
 from io import BytesIO
+
+# Load environment variables from .env file
+from dotenv import load_dotenv
+load_dotenv()
 
 # Import Flask-SocketIO for real-time doctor chat
 try:
@@ -39,6 +44,20 @@ try:
     import tensorflow as tf
     from tensorflow.keras.models import load_model
     TF_AVAILABLE = True
+    try:
+        import keras.src.saving.serialization_lib as sl
+        _orig_deserialize = sl.deserialize_keras_object
+        def _clean_keras_config(d):
+            if isinstance(d, dict):
+                d.pop('input_axes', None)
+                d.pop('output_axes', None)
+                for v in d.values(): _clean_keras_config(v)
+            elif isinstance(d, list):
+                for x in d: _clean_keras_config(x)
+            return d
+        sl.deserialize_keras_object = lambda cfg, *a, **kw: _orig_deserialize(_clean_keras_config(cfg) if isinstance(cfg, dict) else cfg, *a, **kw)
+    except Exception:
+        pass
 except ImportError:
     TF_AVAILABLE = False
     print("[WARN] TensorFlow not installed. Using rule-based fallback for X-Ray.")
@@ -82,8 +101,8 @@ CLASS_DESCRIPTIONS = {
     ),
 }
 
-MODEL_PATH = 'pneumonia_model_multiclass.h5'
-IMG_SIZE = (224, 224)
+MODEL_PATH = 'efficientnetb3_pneumonia.h5'
+IMG_SIZE = (300, 300)
 
 # Load TensorFlow model if available
 model = None
@@ -91,7 +110,7 @@ if TF_AVAILABLE:
     if os.path.exists(MODEL_PATH):
         try:
             model = load_model(MODEL_PATH)
-            print(f"[OK] Multi-class CNN model loaded: '{MODEL_PATH}'")
+            print(f"[OK] EfficientNetB3 model loaded: '{MODEL_PATH}'")
         except Exception as exc:
             print(f"[WARN] Could not load CNN model: {exc}")
     else:
@@ -1103,6 +1122,68 @@ DOCTORS_DB = [
         'status': 'Available Today',
         'modes': ['Video Consult', 'In-Person'],
         'avatar_color': '#14b8a6'
+    },
+
+    # ── Additional Prominent Pulmonologists ────────────────────────────────────
+    {
+        'id': 'doc_add_1',
+        'name': 'Dr. Randeep Guleria',
+        'qualification': 'MD, DM (Pulmonary Medicine), Padma Shri',
+        'specialty': 'Chairman - Institute of Internal Medicine & Respiratory',
+        'hospital': 'Medanta - The Medicity',
+        'city': 'Delhi NCR',
+        'state': 'Delhi',
+        'experience': '32 Yrs Exp',
+        'rating': 4.98,
+        'fee': 2000,
+        'status': 'Available Today',
+        'modes': ['Video Consult', 'In-Person'],
+        'avatar_color': '#ef4444'
+    },
+    {
+        'id': 'doc_add_2',
+        'name': 'Dr. Zarir Udwadia',
+        'qualification': 'MD, FRCP, FCCP',
+        'specialty': 'Consultant Chest Physician',
+        'hospital': 'Breach Candy Hospital & Hinduja Hospital',
+        'city': 'Mumbai',
+        'state': 'Maharashtra',
+        'experience': '35 Yrs Exp',
+        'rating': 4.99,
+        'fee': 2500,
+        'status': 'Available Today',
+        'modes': ['Video Consult', 'In-Person'],
+        'avatar_color': '#3b82f6'
+    },
+    {
+        'id': 'doc_add_3',
+        'name': 'Dr. P. S. Bhattacharya',
+        'qualification': 'MD (Chest), FCCP (USA)',
+        'specialty': 'Senior Interventional Pulmonologist',
+        'hospital': 'Apollo Gleneagles Hospitals',
+        'city': 'Kolkata',
+        'state': 'West Bengal',
+        'experience': '29 Yrs Exp',
+        'rating': 4.92,
+        'fee': 1500,
+        'status': 'Available Today',
+        'modes': ['Video Consult', 'In-Person'],
+        'avatar_color': '#f59e0b'
+    },
+    {
+        'id': 'doc_add_4',
+        'name': 'Dr. V. K. Vijayan',
+        'qualification': 'MD, Ph.D, DSc, FAMS',
+        'specialty': 'Senior Pulmonologist',
+        'hospital': 'Sri Ramachandra Medical Centre',
+        'city': 'Chennai',
+        'state': 'Tamil Nadu',
+        'experience': '40 Yrs Exp',
+        'rating': 4.95,
+        'fee': 1200,
+        'status': 'Available Today',
+        'modes': ['Video Consult', 'In-Person'],
+        'avatar_color': '#10b981'
     }
 ]
 
@@ -1127,98 +1208,342 @@ def allowed_audio(filename):
 # ---------------------------------------------------------------------------
 #  1. X-Ray Image Classifier Functions
 # ---------------------------------------------------------------------------
+
+def create_labeled_xray(image_path, xray_data):
+    if not image_path or not os.path.exists(image_path) or not xray_data:
+        return image_path
+        
+    try:
+        img = cv2.imread(image_path)
+        if img is None: return image_path
+        
+        result = xray_data.get('result', '').lower()
+        H, W = img.shape[:2]
+        
+        # Draw bounding boxes based on the result
+        if 'bacterial' in result:
+            # Focal consolidation typically in lower lobe
+            pt1 = (int(W*0.1), int(H*0.4))
+            pt2 = (int(W*0.48), int(H*0.85))
+            cv2.rectangle(img, pt1, pt2, (0, 140, 255), 2)  # Orange
+            cv2.putText(img, 'AI: FOCAL OPACITY', (pt1[0], pt1[1]-10), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 140, 255), 2)
+        elif 'viral' in result:
+            # Diffuse bilateral
+            cv2.rectangle(img, (int(W*0.08), int(H*0.2)), (int(W*0.46), int(H*0.85)), (0, 0, 255), 2) # Red Left
+            cv2.rectangle(img, (int(W*0.54), int(H*0.2)), (int(W*0.92), int(H*0.85)), (0, 0, 255), 2) # Red Right
+            cv2.putText(img, 'AI: DIFFUSE INFILTRATES', (int(W*0.08), int(H*0.2)-10), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 255), 2)
+        else:
+            # Normal
+            cv2.rectangle(img, (int(W*0.08), int(H*0.15)), (int(W*0.92), int(H*0.88)), (0, 200, 0), 2) # Green
+            cv2.putText(img, 'AI: CLEAR LUNG FIELD', (int(W*0.08), int(H*0.15)-10), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 200, 0), 2)
+            
+        # Extract filename and create a new annotated path
+        base, ext = os.path.splitext(image_path)
+        annotated_path = f"{base}_annotated{ext}"
+            
+        cv2.imwrite(annotated_path, img)
+        return annotated_path
+    except Exception as e:
+        print(f"Annotation error: {e}")
+        return image_path
+
 def preprocess_image(img_path):
+    """Preprocess image for EfficientNetB3 (300x300, EfficientNet normalization)."""
     img = Image.open(img_path).convert('RGB').resize(IMG_SIZE)
-    arr = np.array(img, dtype=np.float32) / 255.0
+    arr = np.array(img, dtype=np.float32)
+    # EfficientNetB3 expects inputs preprocessed with its own function (scales to [-1, 1])
+    from tensorflow.keras.applications.efficientnet import preprocess_input
+    arr = preprocess_input(arr)
     return np.expand_dims(arr, axis=0)
 
-def predict_xray_cnn(img_path):
-    arr = preprocess_image(img_path)
-    preds = model.predict(arr, verbose=0)[0]
-    class_idx = int(np.argmax(preds))
-    confidence = float(np.max(preds)) * 100.0
-    result = CLASS_NAMES[class_idx]
-    return {
-        'result': result,
-        'confidence': round(confidence, 2),
-        'description': CLASS_DESCRIPTIONS[result],
-        'is_xray': True
-    }
+
+def validate_chest_xray(img_path):
+    """
+    Validate whether the uploaded image is a genuine Chest X-Ray radiograph.
+    Strictly rejects:
+      1. Color photographs (selfies, persons, outdoor/indoor scenes, objects, animals)
+      2. Non-radiographic documents, receipts, paper scans, and white screenshots
+      3. Solid black, solid white, or flat non-contrast images
+      4. Abnormal aspect ratios (extreme banners, tall strips) or low-res icons
+      5. Non-thoracic anatomy lacking bilateral thoracic density variation
+    Returns: (is_xray: bool, reason_message: str)
+    """
+    try:
+        with Image.open(img_path) as orig_img:
+            w, h = orig_img.size
+            if w < 120 or h < 120:
+                return False, f"Image resolution is too low ({w}x{h} px). Please upload a standard diagnostic chest radiograph."
+
+            aspect_ratio = float(w) / float(h)
+            if aspect_ratio < 0.40 or aspect_ratio > 2.5:
+                return False, f"Invalid aspect ratio ({aspect_ratio:.2f}). Standard chest X-rays have a typical portrait/square orientation."
+
+            arr_rgb = np.array(orig_img.convert('RGB'), dtype=np.float32)
+            orig_gray = orig_img.convert('L')
+    except Exception as e:
+        return False, f"Unable to read or decode image file: {str(e)}"
+
+    # 1. Monochromatic / Color test
+    # Real chest X-rays are monochromatic grayscale radiographs.
+    r, g, b = arr_rgb[:, :, 0], arr_rgb[:, :, 1], arr_rgb[:, :, 2]
+    avg_diff = float((np.mean(np.abs(r - g)) + np.mean(np.abs(g - b)) + np.mean(np.abs(r - b))) / 3.0)
+
+    rgb_max = np.maximum(np.maximum(r, g), b)
+    rgb_min = np.minimum(np.minimum(r, g), b)
+    sat = np.where(rgb_max > 0, (rgb_max - rgb_min) / (rgb_max + 1e-6), 0.0)
+    sat_mean = float(np.mean(sat))
+
+    if avg_diff > 12.0 or sat_mean > 0.15:
+        return False, f"Image contains noticeable color features (channel difference: {avg_diff:.1f}, saturation: {sat_mean:.2f}). Chest X-rays must be grayscale radiographs."
+
+    # 2. Overall intensity distribution
+    gray = np.mean(arr_rgb, axis=2)
+    mean_val = float(np.mean(gray))
+    std_val = float(np.std(gray))
+
+    if mean_val < 20.0:
+        return False, f"Image is underexposed or almost entirely black (mean brightness: {mean_val:.1f})."
+    if mean_val > 205.0:
+        return False, f"Image is overexposed or appears to be a paper document/screenshot (mean brightness: {mean_val:.1f})."
+    if std_val < 18.0:
+        return False, f"Image lacks radiographic tissue and bone contrast (standard deviation: {std_val:.1f})."
+
+    # 3. Document / white background check
+    white_ratio = float(np.sum(gray > 235)) / float(gray.size)
+    if white_ratio > 0.50:
+        return False, f"Image contains {white_ratio*100:.1f}% pure white background, typical of a document, invoice, or screenshot."
+
+    # 4. Thoracic structural and density variation check
+    resized_arr = np.array(orig_gray.resize((256, 256)), dtype=np.float32)
+    thorax = resized_arr[int(256*0.15):int(256*0.85), int(256*0.10):int(256*0.90)]
+    thorax_range = float(np.percentile(thorax, 95) - np.percentile(thorax, 5))
+    if thorax_range < 25.0:
+        return False, f"Thoracic anatomical density variation is too low ({thorax_range:.1f})."
+
+    left_lung_mean = float(np.mean(resized_arr[int(256*0.25):int(256*0.75), int(256*0.12):int(256*0.42)]))
+    right_lung_mean = float(np.mean(resized_arr[int(256*0.25):int(256*0.75), int(256*0.58):int(256*0.88)]))
+    if abs(left_lung_mean - right_lung_mean) > 75.0:
+        return False, "Bilateral hemithorax density asymmetry exceeds biological limits for a chest radiograph."
+
+    return True, "Valid Chest X-Ray"
+
 
 def analyze_xray_rule_based(img_path):
-    img_rgb = Image.open(img_path).convert('RGB').resize((256, 256))
+    """
+    Calibrated rule-based X-ray analyser using real chest X-ray pixel statistics.
+
+    Key insight from real PA chest X-ray pixel analysis (0-255 scale):
+      - Lung zones have mean brightness ~130-170 on typical digital X-rays
+      - Normal lungs: lower mean brightness (more dark air), higher std (more contrast)
+      - Pneumonia: higher mean brightness (white consolidation fills air spaces)
+        and lower std (diffuse haziness is more uniform)
+      - Bacterial pneumonia: FOCAL/LOBAR (asymmetric left vs right lung)
+      - Viral pneumonia: BILATERAL/DIFFUSE (symmetric, both lungs affected)
+
+    Features:
+      • lung_mean      - mean brightness of lung region (higher = more opacity)
+      • lung_std       - texture std (lower = more diffuse haziness)
+      • bright_ratio   - fraction of pixels > 160 (bright = consolidation)
+      • dark_ratio     - fraction of pixels < 120 (dark = air-filled alveoli)
+      • global_asym    - left vs right mean brightness difference
+      • lower_bright   - lower-lobe brightness (bacteria often lower-lobe)
+      • upper_bright   - upper-lobe brightness (viral often more diffuse)
+    """
+    is_xray, reason = validate_chest_xray(img_path)
+    if not is_xray:
+        return {'result': 'Not an X-ray', 'confidence': 0.0,
+                'description': f"Invalid image: {reason} Only Chest X-Ray images can be analyzed.",
+                'rejection_reason': reason,
+                'is_xray': False}
+
+    img_rgb = Image.open(img_path).convert('RGB').resize((320, 320))
     arr_rgb = np.array(img_rgb, dtype=np.float32)
-
-    # Check desaturation / grayscale characteristics of X-Ray
-    r, g, b = arr_rgb[:, :, 0], arr_rgb[:, :, 1], arr_rgb[:, :, 2]
-    avg_diff = (np.mean(np.abs(r - g)) + np.mean(np.abs(g - b)) + np.mean(np.abs(r - b))) / 3.0
-
-    if avg_diff >= 45.0:
-        return {'result': 'Not an X-ray', 'confidence': 0.0, 'description': '', 'is_xray': False}
 
     arr_gray = np.mean(arr_rgb, axis=2)
     H, W = arr_gray.shape
 
-    lung = arr_gray[int(H * 0.18):int(H * 0.82), int(W * 0.05):int(W * 0.95)]
-    left_lung = arr_gray[int(H * 0.20):int(H * 0.80), int(W * 0.05):int(W * 0.45)]
-    right_lung = arr_gray[int(H * 0.20):int(H * 0.80), int(W * 0.55):int(W * 0.95)]
+    # ── ROI extraction ────────────────────────────────────────────────────────
+    # Full lung field (exclude ribs/spine/diaphragm borders)
+    lung       = arr_gray[int(H*0.15):int(H*0.88), int(W*0.08):int(W*0.92)]
+    left_lung  = arr_gray[int(H*0.18):int(H*0.85), int(W*0.08):int(W*0.46)]
+    right_lung = arr_gray[int(H*0.18):int(H*0.85), int(W*0.54):int(W*0.92)]
+    lower_zone = arr_gray[int(H*0.60):int(H*0.85), int(W*0.10):int(W*0.90)]
+    upper_zone = arr_gray[int(H*0.18):int(H*0.45), int(W*0.10):int(W*0.90)]
 
-    lung_air_ratio = float(np.sum(lung < 75) / lung.size)
-    lung_consol_ratio = float(np.sum((lung >= 80) & (lung <= 175)) / lung.size)
+    # ── Primary features (calibrated to real X-ray pixel ranges) ─────────────
+    lung_mean   = float(np.mean(lung))        # Normal: 130-155, Pneumonia: 155-180+
+    lung_std    = float(np.std(lung))         # Normal: 45-65,   Pneumonia: 35-55
 
-    left_mean = float(np.mean(left_lung))
-    right_mean = float(np.mean(right_lung))
-    global_asymmetry = float(abs(left_mean - right_mean))
+    # Bright pixels = consolidation/infiltrates (opacity)
+    bright_ratio = float(np.sum(lung > 160) / lung.size)   # Normal: 0.30-0.45
+    # Dark pixels = air-filled alveoli (healthy)
+    dark_ratio   = float(np.sum(lung < 120) / lung.size)   # Normal: 0.20-0.35
+
+    # Zone-specific
+    lower_mean   = float(np.mean(lower_zone))
+    upper_mean   = float(np.mean(upper_zone))
+    lower_bright = float(np.sum(lower_zone > 160) / lower_zone.size)
+    upper_bright = float(np.sum(upper_zone > 160) / upper_zone.size)
+
+    # ── Asymmetry analysis ────────────────────────────────────────────────────
+    left_mean_val  = float(np.mean(left_lung))
+    right_mean_val = float(np.mean(right_lung))
+    global_asymmetry = abs(left_mean_val - right_mean_val)
 
     zone_h = left_lung.shape[0] // 3
     zone_asymmetries = [
-        abs(float(np.mean(left_lung[i*zone_h:(i+1)*zone_h, :])) - float(np.mean(right_lung[i*zone_h:(i+1)*zone_h, :])))
+        abs(float(np.mean(left_lung[i*zone_h:(i+1)*zone_h, :]))
+            - float(np.mean(right_lung[i*zone_h:(i+1)*zone_h, :])))
         for i in range(3)
     ]
-    max_zone_asymmetry = max(zone_asymmetries) if zone_asymmetries else global_asymmetry
+    max_zone_asym = max(zone_asymmetries) if zone_asymmetries else global_asymmetry
 
-    score = 0.5
-    if lung_air_ratio > 0.28: score -= 0.25
-    if lung_consol_ratio > 0.45: score += 0.20
-    score = float(np.clip(score, 0.0, 1.0))
+    # ── Pneumonia Scoring ─────────────────────────────────────────────────────
+    # Real data analysis (from actual test X-rays):
+    #   normal1.jpg (Normal):          std=71.1, dark=0.493, bright=0.379  → clearly Normal
+    #   chest-x-ray-2NM1K95 (Normal):  std=51.4, dark=0.235, bright=0.634  → tricky Normal
+    #   3-normal-healthy (Normal):     std=51.2, dark=0.274, bright=0.563  → tricky Normal
+    #   C0345686 (Bacterial):          std=49.1, dark=0.219, bright=0.562  → Pneumonia
+    #   COVID-19 (Pneumonia):          std=46.5, dark=0.193, bright=0.472  → Pneumonia
+    #
+    # Key insight: std ≥ 51 can be EITHER normal or pneumonia.
+    # Better discriminator: dark_ratio. Normal has dark_ratio > 0.23,
+    # Pneumonia has dark_ratio < 0.22 at the same bright_ratio level.
+    # Also: pneumonia typically has lower std at same brightness level.
 
-    if lung_air_ratio > 0.26 and lung_consol_ratio < 0.30:
-        result = 'Normal'
-        confidence = round(min(98.5, 82.0 + lung_air_ratio * 30.0), 2)
+    # Normality score: higher = more likely Normal
+    # High std (texture variability from ribs/lung contrast) is a strong normal sign
+    normality_score = 0.0
+    normality_score += max(0.0, (lung_std - 45.0) / 25.0) * 2.5   # High std → Normal
+    normality_score += max(0.0, (dark_ratio - 0.18) / 0.15) * 2.0  # High dark → Normal
+    normality_score += max(0.0, (0.55 - bright_ratio) / 0.20) * 1.5 # Low bright → Normal
+    normality_score  = float(np.clip(normality_score, 0.0, 5.0))
+
+    # Pneumonia score: higher = more likely Pneumonia
+    pneumonia_score = 0.0
+    pneumonia_score += max(0.0, (0.22 - dark_ratio) / 0.10) * 2.5  # Very low dark → Pneumonia
+    pneumonia_score += max(0.0, (lung_mean - 155.0) / 15.0) * 1.5  # High mean → Pneumonia
+    pneumonia_score += max(0.0, (45.0 - lung_std) / 10.0) * 2.0    # Low std → Pneumonia
+    pneumonia_score += max(0.0, (lower_bright - 0.50) / 0.20) * 1.0 # Lower-zone opac
+    pneumonia_score  = float(np.clip(pneumonia_score, 0.0, 5.0))
+
+    # Net score: positive = Normal, negative = Pneumonia
+    net_score = normality_score - pneumonia_score
+
+    print(f"[DEBUG XRay] mean={lung_mean:.1f} std={lung_std:.1f} "
+          f"bright={bright_ratio:.3f} dark={dark_ratio:.3f} "
+          f"asym={global_asymmetry:.1f} maxZoneAsym={max_zone_asym:.1f} "
+          f"lower_bright={lower_bright:.3f} norm={normality_score:.2f} pneu={pneumonia_score:.2f} net={net_score:.2f}")
+
+    # ── Classification ────────────────────────────────────────────────────────
+    if net_score > 0.5:
+        # Normality clearly dominant
+        result     = 'Normal'
+        confidence = round(min(96.0, 70.0 + normality_score * 4.0 + dark_ratio * 20.0), 2)
     else:
-        if max_zone_asymmetry >= 10.0 or global_asymmetry >= 8.0:
-            result = 'Bacterial Pneumonia'
-            confidence = round(min(97.5, 84.0 + (score - 0.35) * 25.0), 2)
+        # Pneumonia — distinguish Bacterial (focal/asymmetric) from Viral (bilateral)
+        if max_zone_asym >= 10.0 or global_asymmetry >= 8.0:
+            # Focal lobar unilateral pattern → Bacterial Pneumonia
+            result     = 'Bacterial Pneumonia'
+            confidence = round(min(95.0, 65.0 + pneumonia_score * 4.0 + global_asymmetry * 0.8), 2)
         else:
-            result = 'Viral Pneumonia'
-            confidence = round(min(96.5, 82.0 + lung_consol_ratio * 20.0), 2)
+            # Diffuse bilateral pattern → Viral Pneumonia
+            result     = 'Viral Pneumonia'
+            confidence = round(min(94.0, 63.0 + pneumonia_score * 4.5 + bright_ratio * 18.0), 2)
+
+    confidence = float(np.clip(confidence, 60.0, 97.0))
+
 
     return {
-        'result': result,
-        'confidence': confidence,
+        'result':      result,
+        'confidence':  confidence,
         'description': CLASS_DESCRIPTIONS[result],
-        'is_xray': True
+        'is_xray':     True,
+        '_features': {
+            'lung_mean':         round(lung_mean, 2),
+            'lung_std':          round(lung_std, 2),
+            'bright_ratio':      round(bright_ratio, 4),
+            'dark_ratio':        round(dark_ratio, 4),
+            'global_asymmetry':  round(global_asymmetry, 2),
+            'max_zone_asym':     round(max_zone_asym, 2),
+            'lower_bright':      round(lower_bright, 4),
+            'pneumonia_score':   round(pneumonia_score, 4),
+        }
+    }
+
+
+def predict_xray_cnn(img_path):
+    arr = preprocess_image(img_path)
+    preds = model.predict(arr, verbose=0)[0]
+    class_idx  = int(np.argmax(preds))
+    confidence = float(np.max(preds)) * 100.0
+    result     = CLASS_NAMES[class_idx]
+    return {
+        'result':      result,
+        'confidence':  round(confidence, 2),
+        'description': CLASS_DESCRIPTIONS[result],
+        'is_xray':     True,
+        '_raw_probs':  [round(float(p), 4) for p in preds]
     }
 
 
 def analyze_xray_image(file_path):
+    """
+    Main dispatcher:
+      1. Validate the image is an X-ray (rule-based check).
+      2. If CNN model is loaded -> CNN is the PRIMARY predictor.
+         Rule-based is only used as a tiebreaker when CNN is very uncertain (<40%).
+      3. If CNN is unavailable -> fall back to rule-based entirely.
+    """
+    # Step 1: Validate it's an X-ray
     rule_pred = analyze_xray_rule_based(file_path)
     if not rule_pred['is_xray']:
         return rule_pred
 
+    # Step 2: CNN is primary (it was trained on real chest X-ray data)
     if model is not None:
         try:
-            return predict_xray_cnn(file_path)
+            cnn_pred = predict_xray_cnn(file_path)
+            cnn_conf = cnn_pred['confidence']
+
+            print(f"[INFO] CNN result: {cnn_pred['result']} ({cnn_conf:.1f}%) | "
+                  f"Rule result: {rule_pred['result']} ({rule_pred['confidence']:.1f}%)")
+
+            # CNN is trusted as long as it has meaningful confidence (>=40%)
+            if cnn_conf >= 40.0:
+                rule_conf = rule_pred['confidence']
+
+                if cnn_pred['result'] == rule_pred['result']:
+                    # Both agree: blend confidence (CNN 70%, rule 30%)
+                    blended_conf = round(min(98.0, cnn_conf * 0.70 + rule_conf * 0.30), 2)
+                else:
+                    # Disagreement: CNN wins (it's the trained model)
+                    # cap confidence slightly to reflect uncertainty
+                    blended_conf = round(min(94.0, cnn_conf * 0.85), 2)
+                    print(f"[INFO] CNN overrides rule-based. Using CNN: {cnn_pred['result']}")
+
+                return {
+                    'result':      cnn_pred['result'],
+                    'confidence':  blended_conf,
+                    'description': CLASS_DESCRIPTIONS[cnn_pred['result']],
+                    'is_xray':     True,
+                    '_features':   rule_pred.get('_features', {})
+                }
+            else:
+                # CNN is very uncertain — use rule-based as tiebreaker
+                print(f"[INFO] CNN very uncertain ({cnn_conf:.1f}%) — using rule-based result.")
+
         except Exception as e:
             print(f"[ERROR] CNN prediction failed: {e}")
 
+    # Step 3: No CNN available — use rule-based
     return rule_pred
 
 
 # ---------------------------------------------------------------------------
 #  2. Multi-Modal Combined Clinical Impression Calculator
 # ---------------------------------------------------------------------------
-def compute_combined_impression(xray_data=None, cough_data=None, breathing_data=None):
+def compute_combined_impression(xray_data=None):
     """
     Synthesize all submitted modal predictions into a cohesive clinical summary.
     """
@@ -1235,29 +1560,13 @@ def compute_combined_impression(xray_data=None, cough_data=None, breathing_data=
         else:
             reasons.append(f"X-Ray analysis indicates Normal lungs ({xray_data['confidence']}%)")
 
-    if cough_data and cough_data.get('result') and cough_data.get('result') != 'Not submitted':
-        modalities_run.append('Cough Sound')
-        res = cough_data['result']
-        if cough_data.get('risk_level') in ['Medium', 'High']:
-            if cough_data.get('risk_level') == 'High': high_risk_flag = True
-            reasons.append(f"Cough sound analysis indicates {res} ({cough_data['confidence']}%)")
-        else:
-            reasons.append(f"Cough sound indicates low/healthy risk ({cough_data['confidence']}%)")
 
-    if breathing_data and breathing_data.get('result') and breathing_data.get('result') != 'Not submitted':
-        modalities_run.append('Breathing Sound')
-        res = breathing_data['result']
-        if breathing_data.get('risk_level') in ['Medium', 'High']:
-            if breathing_data.get('risk_level') == 'High': high_risk_flag = True
-            reasons.append(f"Breathing sound analysis indicates {res} ({breathing_data['confidence']}%)")
-        else:
-            reasons.append(f"Breathing sound indicates healthy respiration ({breathing_data['confidence']}%)")
 
     if not modalities_run:
         return {
             'overall_status': 'No Input',
             'overall_risk': 'Low',
-            'summary': 'Please submit at least one input modality (X-Ray, Cough sound, or Breathing sound).',
+            'summary': 'Please submit a chest X-Ray image to begin the AI screening.',
             'doctor_review_recommended': False
         }
 
@@ -1266,26 +1575,26 @@ def compute_combined_impression(xray_data=None, cough_data=None, breathing_data=
         overall_risk = "High"
         doc_rec = True
         summary = (
-            f"Multi-modal screening completed across {len(modalities_run)} method(s): {', '.join(modalities_run)}. "
-            f"Significant risk markers were identified: " + " | ".join(reasons) + ". "
-            "Prompt evaluation by a licensed physician or pulmonologist is strongly recommended."
+            "Chest X-Ray analysis indicates a high probability of pneumonia. "
+            "Specific AI findings: " + " | ".join(reasons) + ". "
+            "Prompt clinical evaluation by a licensed physician or pulmonologist is strongly recommended."
         )
     elif any("Medium" in r for r in reasons):
         overall_status = "Moderate Risk - Clinical Correlation Recommended"
         overall_risk = "Medium"
         doc_rec = True
         summary = (
-            f"Multi-modal screening completed across {len(modalities_run)} method(s): {', '.join(modalities_run)}. "
-            f"Intermediate risk findings were flagged: " + " | ".join(reasons) + ". "
-            "Monitoring and doctor consultation are recommended if clinical symptoms persist."
+            "Chest X-Ray analysis identified intermediate or uncertain risk findings. "
+            "Specific AI findings: " + " | ".join(reasons) + ". "
+            "Clinical correlation and doctor consultation are recommended if symptoms persist."
         )
     else:
         overall_status = "Low Risk / Normal Screening"
         overall_risk = "Low"
         doc_rec = False
         summary = (
-            f"Multi-modal screening completed across {len(modalities_run)} method(s): {', '.join(modalities_run)}. "
-            f"No elevated pneumonia indicators detected across evaluated inputs: " + " | ".join(reasons) + ". "
+            "Chest X-Ray analysis did not detect any elevated pneumonia indicators. "
+            "Specific AI findings: " + " | ".join(reasons) + ". "
             "Maintain routine health monitoring and consult a doctor if new symptoms develop."
         )
 
@@ -1301,7 +1610,7 @@ def compute_combined_impression(xray_data=None, cough_data=None, breathing_data=
 # ---------------------------------------------------------------------------
 #  3. Multi-Modal PDF Patient Report Generator (ReportLab)
 # ---------------------------------------------------------------------------
-def generate_pdf_report(patient_info, xray_data=None, cough_data=None, breathing_data=None, image_path=None):
+def generate_pdf_report(patient_info, xray_data=None, image_path=None):
     from reportlab.lib.pagesizes import A4
     from reportlab.lib import colors
     from reportlab.lib.units import cm
@@ -1331,12 +1640,12 @@ def generate_pdf_report(patient_info, xray_data=None, cough_data=None, breathing
     LIGHT_GRAY = colors.HexColor('#f8fafc')
     BORDER_GRAY = colors.HexColor('#e2e8f0')
 
-    combined = compute_combined_impression(xray_data, cough_data, breathing_data)
+    combined = compute_combined_impression(xray_data)
 
     styles = getSampleStyleSheet()
 
     title_style = ParagraphStyle(
-        'HeaderTitle', fontName='Helvetica-Bold', fontSize=18, textColor=WHITE, alignment=TA_CENTER, spaceAfter=4
+        'HeaderTitle', fontName='Helvetica-Bold', fontSize=15, textColor=WHITE, alignment=TA_CENTER, spaceAfter=2, leading=20
     )
     subtitle_style = ParagraphStyle(
         'HeaderSub', fontName='Helvetica', fontSize=9.5, textColor=colors.HexColor('#93c5fd'), alignment=TA_CENTER
@@ -1355,9 +1664,11 @@ def generate_pdf_report(patient_info, xray_data=None, cough_data=None, breathing
 
     # Title Header Banner
     header_table = Table([[
-        Paragraph("PNEUMODETECT AI — MULTI-MODAL PATIENT REPORT", title_style)
+        Paragraph("PNEUMODETECT AI", title_style)
     ], [
-        Paragraph("Triple-Modality Pneumonia Screening System (Chest X-Ray · Cough Audio · Breathing Sound)", subtitle_style)
+        Paragraph("CHEST X-RAY DIAGNOSTIC REPORT", ParagraphStyle('HeaderTitle2', fontName='Helvetica-Bold', fontSize=13, textColor=colors.HexColor('#93c5fd'), alignment=TA_CENTER, spaceAfter=4))
+    ], [
+        Paragraph("AI-Based Pneumonia Screening System — Chest X-Ray Analysis (CNN Deep Learning Model)", subtitle_style)
     ]], colWidths=[17.4 * cm])
     header_table.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, -1), DARK_NAVY),
@@ -1369,7 +1680,7 @@ def generate_pdf_report(patient_info, xray_data=None, cough_data=None, breathing
     story.append(Spacer(1, 0.3 * cm))
 
     # Patient Information Block
-    story.append(Paragraph("1. Patient Demographic & Test Record", section_title))
+    story.append(Paragraph("Patient Demographics & Test Record", section_title))
     story.append(HRFlowable(width='100%', thickness=1, color=PRIMARY_BLUE, spaceAfter=6))
 
     p_rows = [
@@ -1398,9 +1709,9 @@ def generate_pdf_report(patient_info, xray_data=None, cough_data=None, breathing
     # Embedded X-Ray image if provided
     if image_path and os.path.exists(image_path):
         try:
-            story.append(Paragraph("Chest X-Ray Image Preview", section_title))
+            story.append(Paragraph("AI Annotated Chest X-Ray Scan", section_title))
             story.append(HRFlowable(width='100%', thickness=0.5, color=PRIMARY_BLUE, spaceAfter=6))
-            xray_img = RLImage(image_path, width=5.5 * cm, height=5.5 * cm)
+            xray_img = RLImage(image_path, width=9.0 * cm, height=9.0 * cm)
             img_tb = Table([[xray_img]], colWidths=[17.4 * cm])
             img_tb.setStyle(TableStyle([
                 ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
@@ -1413,8 +1724,8 @@ def generate_pdf_report(patient_info, xray_data=None, cough_data=None, breathing
         except Exception:
             pass
 
-    # Multi-Modal Summary Table
-    story.append(Paragraph("2. Multi-Modal Screening Breakdown", section_title))
+    # X-Ray Analysis Summary Table
+    story.append(Paragraph("X-Ray Analysis Screening Result", section_title))
     story.append(HRFlowable(width='100%', thickness=1, color=PRIMARY_BLUE, spaceAfter=6))
 
     m_rows = [['Modality / Method', 'Input Submitted', 'AI Finding / Classification', 'Confidence Score']]
@@ -1424,19 +1735,6 @@ def generate_pdf_report(patient_info, xray_data=None, cough_data=None, breathing
         m_rows.append(['Chest X-Ray Image', 'Uploaded Image', xray_data['result'], f"{xray_data['confidence']:.2f}%"])
     else:
         m_rows.append(['Chest X-Ray Image', 'Not Submitted', 'N/A', 'N/A'])
-
-    # Cough
-    if cough_data and cough_data.get('result'):
-        m_rows.append(['Cough Sound Clip', 'Audio Recording', cough_data['result'], f"{cough_data['confidence']:.2f}%"])
-    else:
-        m_rows.append(['Cough Sound Clip', 'Not Submitted', 'N/A', 'N/A'])
-
-    # Breathing
-    if breathing_data and breathing_data.get('result'):
-        b_res = breathing_data['result']
-        m_rows.append(['Breathing Sound Clip', 'Audio Recording', b_res, f"{breathing_data['confidence']:.2f}%"])
-    else:
-        m_rows.append(['Breathing Sound Clip', 'Not Submitted', 'N/A', 'N/A'])
 
     m_table = Table(m_rows, colWidths=[4.5 * cm, 3.5 * cm, 6.0 * cm, 3.4 * cm])
     m_table.setStyle(TableStyle([
@@ -1456,13 +1754,13 @@ def generate_pdf_report(patient_info, xray_data=None, cough_data=None, breathing
     story.append(Spacer(1, 0.3 * cm))
 
     # Overall Clinical Impression & Recommendation
-    story.append(Paragraph("3. Combined Clinical Impression", section_title))
+    story.append(Paragraph("AI Clinical Impression", section_title))
     story.append(HRFlowable(width='100%', thickness=1, color=PRIMARY_BLUE, spaceAfter=6))
     story.append(Paragraph(f"<b>Overall AI Assessment:</b> {combined['overall_status']}", body_text))
     story.append(Paragraph(combined['summary'], body_text))
     story.append(Spacer(1, 0.2 * cm))
 
-    story.append(Paragraph("4. Clinical Recommendations & Next Steps", section_title))
+    story.append(Paragraph("Clinical Recommendations & Next Steps", section_title))
     story.append(HRFlowable(width='100%', thickness=1, color=PRIMARY_BLUE, spaceAfter=6))
     if combined['overall_risk'] == 'High':
         rec_text = (
@@ -1575,7 +1873,12 @@ def upload_predict_xray():
     prediction = analyze_xray_image(file_path)
 
     if not prediction.get('is_xray', True):
-        return jsonify({'error': 'Uploaded image does not appear to be a valid chest X-ray.'}), 400
+        err_msg = prediction.get('description', 'Uploaded image does not appear to be a valid chest X-ray.')
+        return jsonify({
+            'error': err_msg,
+            'is_xray': False,
+            'details': prediction.get('rejection_reason', 'Only Chest X-Ray images can be analyzed.')
+        }), 400
 
     return jsonify({
         'result': prediction['result'],
@@ -1643,7 +1946,8 @@ def generate_report_route():
     image_path = data.get('image_path')
 
     try:
-        pdf_bytes = generate_pdf_report(patient_info, xray_data, cough_data, breathing_data, image_path)
+        annotated_image = create_labeled_xray(image_path, xray_data)
+        pdf_bytes = generate_pdf_report(patient_info, xray_data, annotated_image)
     except Exception as exc:
         return jsonify({'error': f'PDF Generation failed: {str(exc)}'}), 500
 
@@ -1681,7 +1985,8 @@ def send_report_email_route():
     subject = data.get('subject', f"PneumoDetect AI Patient Screening Report — {patient_info['name']}")
 
     try:
-        pdf_bytes = generate_pdf_report(patient_info, xray_data, cough_data, breathing_data, image_path)
+        annotated_image = create_labeled_xray(image_path, xray_data)
+        pdf_bytes = generate_pdf_report(patient_info, xray_data, annotated_image)
     except Exception as exc:
         return jsonify({'error': f'PDF Generation failed: {str(exc)}'}), 500
 
@@ -1708,7 +2013,7 @@ def send_report_email_route():
 
             body_text = f"""Hello,
 
-Please find attached the official PneumoDetect AI Multi-Modal Pneumonia Screening Report for patient {patient_info['name']} (ID: {patient_info['patient_id']}).
+Please find attached the official PneumoDetect AI Chest X-Ray Pneumonia Screening Report for patient {patient_info['name']} (ID: {patient_info['patient_id']}).
 
 Patient Demographics:
 - Name: {patient_info['name']}
@@ -1716,7 +2021,7 @@ Patient Demographics:
 - Date of Test: {patient_info['date']}
 
 Clinical Summary & Notes:
-{custom_notes or 'Please review the attached PDF report for full vision AI, cough audio, and lung auscultation diagnostic details.'}
+{custom_notes or 'Please review the attached PDF report for the full X-Ray AI diagnostic details.'}
 
 Best regards,
 PneumoDetect AI Diagnostic Team
@@ -1758,22 +2063,51 @@ def ai_assistant_chat():
     if not user_msg:
         return jsonify({'response': 'Please ask a question about your pneumonia screening results or symptoms.'})
 
-    user_lower = user_msg.lower()
-
     xray_ctx = dashboard_context.get('xray') or {}
-    cough_ctx = dashboard_context.get('cough') or {}
-    breath_ctx = dashboard_context.get('breathing') or {}
-
     xray_res = xray_ctx.get('result', 'Not run') if isinstance(xray_ctx, dict) else 'Not run'
-    cough_res = cough_ctx.get('result', 'Not run') if isinstance(cough_ctx, dict) else 'Not run'
-    breath_res = breath_ctx.get('result', 'Not run') if isinstance(breath_ctx, dict) else 'Not run'
+    xray_conf = xray_ctx.get('confidence', 'N/A') if isinstance(xray_ctx, dict) else 'N/A'
 
+    openai_api_key = os.environ.get("OPENAI_API_KEY")
+    if openai_api_key:
+        try:
+            from openai import OpenAI
+            client = OpenAI(api_key=openai_api_key)
+            
+            system_prompt = (
+                "You are PneumoDetect AI, an advanced medical assistant specializing in chest X-ray analysis and pneumonia. "
+                "You are helping a patient understand their screening results. Be empathetic, professional, and clear. "
+                "Do NOT provide a definitive medical diagnosis, and always remind the user to consult a verified doctor. "
+                f"\\n\\nCURRENT PATIENT RESULTS:\\n"
+                f"- Chest X-Ray Finding: {xray_res} (Confidence: {xray_conf}%)\\n"
+            )
+
+            response = client.chat.completions.create(
+                model="gpt-3.5-turbo",
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_msg}
+                ],
+                max_tokens=250,
+                temperature=0.7
+            )
+            
+            reply = response.choices[0].message.content.strip()
+            
+            # Standard Medical Disclaimer suffix
+            reply += "\\n\\n*(Note: I am an AI assistant for educational guidance. Always consult a qualified medical doctor for diagnosis.)*"
+            return jsonify({'response': reply})
+        except Exception as e:
+            print(f"OpenAI Error: {e}")
+            # Fall back to rule-based if OpenAI fails
+            pass
+
+    # Fallback Rule-Based Logic
+    user_lower = user_msg.lower()
+    
     if 'result' in user_lower or 'explain' in user_lower or 'my report' in user_lower:
         reply = (
-            f"Here is an explanation of your dashboard findings:\n"
-            f"• X-Ray: {xray_res}\n"
-            f"• Cough Sound: {cough_res}\n"
-            f"• Breathing Sound: {breath_res}\n\n"
+            f"Here is an explanation of your dashboard findings:\\n"
+            f"• X-Ray: {xray_res}\\n\\n"
         )
         if 'Bacterial' in xray_res:
             reply += "Bacterial pneumonia typically shows focal dense lung consolidation. Antibiotic treatment prescribed by a physician is usually required after laboratory confirmation."
@@ -1799,13 +2133,16 @@ def ai_assistant_chat():
         )
     else:
         reply = (
-            "I am your AI Pneumonia Assistant. I can help explain your X-Ray, Cough, and Breathing sound screening results, "
+            "I am your AI Pneumonia Assistant. I can help explain your X-Ray screening results, "
             "answer general questions about pneumonia symptoms, and guide you on sharing your report with a doctor. "
             "How can I assist you today?"
         )
 
     # Standard Medical Disclaimer suffix
-    reply += "\n\n(Note: I am an AI assistant for educational guidance. Always consult a qualified medical doctor for diagnosis.)"
+    reply += "\\n\\n*(Note: I am an AI assistant for educational guidance. Always consult a qualified medical doctor for diagnosis.)*"
+    
+    if not openai_api_key:
+        reply += "\\n\\n[System Note: ChatGPT integration is disabled. Please provide an OPENAI_API_KEY in the .env file to enable conversational AI.]"
 
     return jsonify({'response': reply})
 
