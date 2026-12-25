@@ -8,6 +8,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Global State for Multi-Modal Data
   const appState = {
     xray: null,       // { result, confidence, description, image_url, image_path }
+    xrayError: null,  // rejection/error message when uploaded image is not a valid X-Ray
     cough: null,      // { result, risk_level, confidence, features, audio_url }
     breathing: null,  // { result, risk_level, confidence, crackles_detected, wheezes_detected, features, audio_url }
     xrayFile: null,
@@ -42,6 +43,12 @@ document.addEventListener('DOMContentLoaded', () => {
   function initDropzones() {
     setupSingleDropzone('xray-dropzone', 'xray-file-input', (file) => {
       appState.xrayFile = file;
+      appState.xray = null;
+      appState.xrayError = null;
+      const errAlert = document.getElementById('xray-error-alert');
+      if (errAlert) errAlert.style.display = 'none';
+      const dashboard = document.getElementById('results-dashboard');
+      if (dashboard) dashboard.style.display = 'none';
       const reader = new FileReader();
       reader.onload = (e) => {
         const preview = document.getElementById('xray-preview');
@@ -264,40 +271,66 @@ document.addEventListener('DOMContentLoaded', () => {
     btnSubmit.innerHTML = '⏳ Processing Multi-Modal Signals...';
 
     try {
+      const errAlert = document.getElementById('xray-error-alert');
+      const errMsgEl = document.getElementById('xray-error-msg');
+      const dashboard = document.getElementById('results-dashboard');
+      if (errAlert) errAlert.style.display = 'none';
+
       // 1. Process X-Ray if provided
       if (appState.xrayFile) {
+        appState.xray = null;
+        appState.xrayError = null;
         const formData = new FormData();
         formData.append('file', appState.xrayFile);
         const res = await fetch('/predict_xray', { method: 'POST', body: formData });
-        const data = await res.json();
-        if (res.ok) appState.xray = data;
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          appState.xray = data;
+        } else {
+          appState.xrayError = data.details || data.error || 'Only genuine chest X-ray images can be analyzed. Please upload a standard chest radiograph.';
+          if (errMsgEl) errMsgEl.textContent = appState.xrayError;
+          if (errAlert) {
+            errAlert.style.display = 'block';
+            errAlert.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          } else {
+            alert('Non-X-Ray Image Detected: ' + appState.xrayError);
+          }
+        }
       }
 
       // 2. Process Cough Sound if provided
       if (appState.coughFile) {
+        appState.cough = null;
         const formData = new FormData();
         formData.append('file', appState.coughFile);
         const res = await fetch('/predict_cough', { method: 'POST', body: formData });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (res.ok) appState.cough = data;
+        else alert(data.error || 'Cough audio analysis failed.');
       }
 
       // 3. Process Breathing Sound if provided
       if (appState.breathingFile) {
+        appState.breathing = null;
         const formData = new FormData();
         formData.append('file', appState.breathingFile);
         const res = await fetch('/predict_breathing', { method: 'POST', body: formData });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (res.ok) appState.breathing = data;
+        else alert(data.error || 'Breathing audio analysis failed.');
       }
 
-      // Render Dashboard Results
-      renderUnifiedDashboard();
+      // Render Dashboard Results only if at least one valid result exists
+      if (appState.xray || appState.cough || appState.breathing) {
+        renderUnifiedDashboard();
+      } else if (dashboard) {
+        dashboard.style.display = 'none';
+      }
     } catch (err) {
       alert('Screening execution error: ' + err.message);
     } finally {
       btnSubmit.disabled = false;
-      btnSubmit.innerHTML = '🔬 Run Multi-Modal AI Screening';
+      btnSubmit.innerHTML = '🔬 Analyze X-Ray with AI';
     }
   }
 
@@ -372,10 +405,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (!data) {
       card.style.opacity = '0.5';
-      card.querySelector('.meter-class').textContent = 'Not Submitted';
+      const badge = card.querySelector('.result-badge');
+      if (badge) {
+        badge.className = 'result-badge badge-normal';
+        badge.textContent = appState.xrayError && cardId === 'res-xray-card' ? 'Rejected' : 'Not Evaluated';
+      }
+      card.querySelector('.meter-class').textContent = appState.xrayError && cardId === 'res-xray-card' ? 'Not a Chest X-Ray' : 'Not Submitted';
       card.querySelector('.confidence-val').textContent = '0%';
       card.querySelector('.confidence-radial').style.setProperty('--val', 0);
-      card.querySelector('.card-desc').textContent = 'No input provided for this method.';
+      card.querySelector('.card-desc').textContent = (appState.xrayError && cardId === 'res-xray-card')
+        ? appState.xrayError
+        : 'No input provided for this method.';
       return;
     }
 

@@ -135,9 +135,10 @@ if not os.path.exists(MODEL_PATH):
 model = tf.keras.models.load_model(MODEL_PATH)
 print(f"[OK]  Model loaded: {model.name}")
 
-# Unfreeze all layers for full fine-tuning
+# Unfreeze convolutional layers for fine-tuning, but keep BatchNormalization frozen
+# to preserve running statistics and reduce overfitting
 for layer in model.layers:
-    layer.trainable = True
+    layer.trainable = not isinstance(layer, tf.keras.layers.BatchNormalization)
 
 trainable = sum(1 for l in model.layers if l.trainable)
 print(f"[INFO] Trainable layers: {trainable} / {len(model.layers)}")

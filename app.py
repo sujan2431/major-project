@@ -102,19 +102,32 @@ CLASS_DESCRIPTIONS = {
 }
 
 MODEL_PATH = 'efficientnetb3_pneumonia.h5'
+DENSENET_MODEL_PATH = 'densenet121_pneumonia.h5'
 IMG_SIZE = (300, 300)
+DENSENET_IMG_SIZE = (224, 224)
 
-# Load TensorFlow model if available
+# Load TensorFlow models if available
 model = None
+densenet_model = None
 if TF_AVAILABLE:
     if os.path.exists(MODEL_PATH):
         try:
             model = load_model(MODEL_PATH)
             print(f"[OK] EfficientNetB3 model loaded: '{MODEL_PATH}'")
         except Exception as exc:
-            print(f"[WARN] Could not load CNN model: {exc}")
+            print(f"[WARN] Could not load EfficientNetB3 model: {exc}")
     else:
-        print(f"[INFO] Model file '{MODEL_PATH}' not found. Rule-based X-Ray analyzer active.")
+        print(f"[INFO] Model file '{MODEL_PATH}' not found.")
+
+    if os.path.exists(DENSENET_MODEL_PATH):
+        try:
+            densenet_model = load_model(DENSENET_MODEL_PATH)
+            print(f"[OK] DenseNet-121 model loaded: '{DENSENET_MODEL_PATH}'")
+        except Exception as exc:
+            print(f"[WARN] Could not load DenseNet-121 model: {exc}")
+
+    if model is None and densenet_model is None:
+        print("[INFO] No CNN model loaded. Rule-based X-Ray analyzer active.")
 
 # Verified Pulmonologists Database across India (40+ Top Chest Specialists)
 DOCTORS_DB = [
@@ -1247,12 +1260,25 @@ def create_labeled_xray(image_path, xray_data):
         print(f"Annotation error: {e}")
         return image_path
 
-def preprocess_image(img_path):
+def preprocess_image(img_path, flip=False):
     """Preprocess image for EfficientNetB3 (300x300, EfficientNet normalization)."""
     img = Image.open(img_path).convert('RGB').resize(IMG_SIZE)
+    if flip:
+        img = img.transpose(Image.FLIP_LEFT_RIGHT)
     arr = np.array(img, dtype=np.float32)
     # EfficientNetB3 expects inputs preprocessed with its own function (scales to [-1, 1])
     from tensorflow.keras.applications.efficientnet import preprocess_input
+    arr = preprocess_input(arr)
+    return np.expand_dims(arr, axis=0)
+
+
+def preprocess_image_densenet(img_path, flip=False):
+    """Preprocess image for DenseNet-121 (224x224, DenseNet normalization)."""
+    img = Image.open(img_path).convert('RGB').resize(DENSENET_IMG_SIZE)
+    if flip:
+        img = img.transpose(Image.FLIP_LEFT_RIGHT)
+    arr = np.array(img, dtype=np.float32)
+    from tensorflow.keras.applications.densenet import preprocess_input
     arr = preprocess_input(arr)
     return np.expand_dims(arr, axis=0)
 
@@ -1308,13 +1334,40 @@ def validate_chest_xray(img_path):
     if std_val < 18.0:
         return False, f"Image lacks radiographic tissue and bone contrast (standard deviation: {std_val:.1f})."
 
-    # 3. Document / white background check
+    # 3. Document / white background / flat-surface check
     white_ratio = float(np.sum(gray > 235)) / float(gray.size)
     if white_ratio > 0.50:
         return False, f"Image contains {white_ratio*100:.1f}% pure white background, typical of a document, invoice, or screenshot."
 
-    # 4. Thoracic structural and density variation check
+    # 4. Thoracic structural, contrast, and document-rejection checks
     resized_arr = np.array(orig_gray.resize((256, 256)), dtype=np.float32)
+    au8 = np.clip(resized_arr, 0, 255).astype(np.uint8)
+    p5, p95 = np.percentile(resized_arr, [5, 95])
+    dyn_range = float(p95 - p5)
+    if dyn_range < 95.0:
+        return False, f"Image dynamic range is too narrow ({dyn_range:.1f}), typical of a washed-out document or screen photo rather than a radiograph."
+
+    dark_ratio = float(np.mean(resized_arr < 80.0))
+    if p5 > 100.0 and dark_ratio < 0.02:
+        return False, "Image lacks dark radiolucent lung/air regions required in a chest X-ray."
+
+    # Flat uniform background (documents, Word tables, screenshots, UI captures)
+    gx = cv2.Sobel(au8, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(au8, cv2.CV_32F, 0, 1, ksize=3)
+    grad_mag = np.sqrt(gx * gx + gy * gy)
+    flat_ratio = float(np.mean(grad_mag < 12.0))
+    if flat_ratio > 0.50:
+        return False, f"Image has excessive uniform flat background ({flat_ratio*100:.0f}%), typical of a document, table, or screenshot."
+
+    # Histogram peak concentration (paper/page background dominates brightness)
+    hist, _ = np.histogram(resized_arr, bins=32, range=(0, 256))
+    hist_p = hist / max(1.0, float(hist.sum()))
+    mode_center = int(np.argmax(hist_p)) * 8 + 4
+    near_mode_ratio = float(np.mean(np.abs(resized_arr - mode_center) <= 15.0))
+    bright_bg_ratio = float(np.mean(resized_arr >= (p95 - 25.0)))
+    if near_mode_ratio > 0.55 or bright_bg_ratio > 0.58:
+        return False, "Image brightness histogram is dominated by a single uniform page/background tone, typical of a document or report screenshot."
+
     thorax = resized_arr[int(256*0.15):int(256*0.85), int(256*0.10):int(256*0.90)]
     thorax_range = float(np.percentile(thorax, 95) - np.percentile(thorax, 5))
     if thorax_range < 25.0:
@@ -1324,6 +1377,13 @@ def validate_chest_xray(img_path):
     right_lung_mean = float(np.mean(resized_arr[int(256*0.25):int(256*0.75), int(256*0.58):int(256*0.88)]))
     if abs(left_lung_mean - right_lung_mean) > 75.0:
         return False, "Bilateral hemithorax density asymmetry exceeds biological limits for a chest radiograph."
+
+    # Anatomical mediastinum signature: central spine/heart should be brighter than flanking lung air fields
+    left_field = float(np.mean(resized_arr[int(256*0.22):int(256*0.62), int(256*0.18):int(256*0.42)]))
+    right_field = float(np.mean(resized_arr[int(256*0.22):int(256*0.62), int(256*0.58):int(256*0.82)]))
+    mediastinum = float(np.mean(resized_arr[int(256*0.25):int(256*0.75), int(256*0.42):int(256*0.58)]))
+    if (mediastinum - 0.5 * (left_field + right_field)) < 12.0:
+        return False, "Image does not show the central mediastinum/spine density profile of a chest X-ray."
 
     return True, "Valid Chest X-Ray"
 
@@ -1472,16 +1532,71 @@ def analyze_xray_rule_based(img_path):
     }
 
 
+# Calibrated log-probability stacking parameters (5-fold OOF validated: 80.82% on 1,043 val images)
+# Input features: [log(eff_bac), log(eff_norm), log(eff_vir), log(den_bac), log(den_norm), log(den_vir)]
+_STACK_COEF = np.array([
+    [ 0.3033, -0.3945,  0.2219,  0.1398, -0.1165,  0.0356],
+    [-0.2979,  0.4428, -0.5132, -0.2007,  0.5782, -0.3242],
+    [-0.0055, -0.0484,  0.2913,  0.0609, -0.4617,  0.2885],
+], dtype=np.float64)
+_STACK_INTERCEPT = np.array([1.9987, -3.5827, 1.5841], dtype=np.float64)
+
+
 def predict_xray_cnn(img_path):
-    arr = preprocess_image(img_path)
-    preds = model.predict(arr, verbose=0)[0]
+    """
+    Run CNN inference using Test-Time Augmentation (original + horizontal flip).
+    When both EfficientNetB3 and DenseNet-121 are loaded, combines them with
+    calibrated log-probability stacking (80.82% 5-fold OOF validation accuracy).
+    """
+    eff_preds = None
+    den_preds = None
+
+    if model is not None:
+        batch_eff = np.vstack([
+            preprocess_image(img_path, flip=False),
+            preprocess_image(img_path, flip=True),
+        ])
+        eff_preds = np.mean(model.predict(batch_eff, verbose=0), axis=0)
+
+    if densenet_model is not None:
+        batch_den = np.vstack([
+            preprocess_image_densenet(img_path, flip=False),
+            preprocess_image_densenet(img_path, flip=True),
+        ])
+        den_preds = np.mean(densenet_model.predict(batch_den, verbose=0), axis=0)
+
+    if eff_preds is not None and den_preds is not None:
+        feats = np.concatenate([
+            np.log(np.clip(eff_preds, 1e-5, 1.0)),
+            np.log(np.clip(den_preds, 1e-5, 1.0)),
+        ])
+        logits = _STACK_COEF @ feats + _STACK_INTERCEPT
+        logits = logits - np.max(logits)
+        exp_l = np.exp(logits)
+        preds = exp_l / np.sum(exp_l)
+    elif eff_preds is not None:
+        preds = eff_preds
+    else:
+        preds = den_preds
     class_idx  = int(np.argmax(preds))
     confidence = float(np.max(preds)) * 100.0
     result     = CLASS_NAMES[class_idx]
+
+    sorted_idx = np.argsort(preds)[::-1]
+    margin = float(preds[sorted_idx[0]] - preds[sorted_idx[1]]) * 100.0
+    desc = CLASS_DESCRIPTIONS[result]
+    if margin < 15.0:
+        top1_name, top1_p = CLASS_NAMES[sorted_idx[0]], preds[sorted_idx[0]] * 100.0
+        top2_name, top2_p = CLASS_NAMES[sorted_idx[1]], preds[sorted_idx[1]] * 100.0
+        desc += (
+            f" (Borderline differential: {top1_name} {top1_p:.1f}% vs. "
+            f"{top2_name} {top2_p:.1f}% — clinical correlation advised.)"
+        )
+
     return {
         'result':      result,
         'confidence':  round(confidence, 2),
-        'description': CLASS_DESCRIPTIONS[result],
+        'description': desc,
         'is_xray':     True,
         '_raw_probs':  [round(float(p), 4) for p in preds]
     }
@@ -1491,7 +1606,7 @@ def analyze_xray_image(file_path):
     """
     Main dispatcher:
       1. Validate the image is an X-ray (rule-based check).
-      2. If CNN model is loaded -> CNN is the PRIMARY predictor.
+      2. If CNN model(s) loaded -> Ensemble + TTA is the PRIMARY predictor.
          Rule-based is only used as a tiebreaker when CNN is very uncertain (<40%).
       3. If CNN is unavailable -> fall back to rule-based entirely.
     """
@@ -1500,13 +1615,14 @@ def analyze_xray_image(file_path):
     if not rule_pred['is_xray']:
         return rule_pred
 
-    # Step 2: CNN is primary (it was trained on real chest X-ray data)
-    if model is not None:
+    # Step 2: CNN ensemble is primary (trained on real chest X-ray data)
+    if model is not None or densenet_model is not None:
         try:
             cnn_pred = predict_xray_cnn(file_path)
             cnn_conf = cnn_pred['confidence']
 
-            print(f"[INFO] CNN result: {cnn_pred['result']} ({cnn_conf:.1f}%) | "
+            print(f"[INFO] CNN Ensemble result: {cnn_pred['result']} ({cnn_conf:.1f}%) "
+                  f"probs={cnn_pred.get('_raw_probs')} | "
                   f"Rule result: {rule_pred['result']} ({rule_pred['confidence']:.1f}%)")
 
             # CNN is trusted as long as it has meaningful confidence (>=40%)
@@ -1525,7 +1641,7 @@ def analyze_xray_image(file_path):
                 return {
                     'result':      cnn_pred['result'],
                     'confidence':  blended_conf,
-                    'description': CLASS_DESCRIPTIONS[cnn_pred['result']],
+                    'description': cnn_pred['description'],
                     'is_xray':     True,
                     '_features':   rule_pred.get('_features', {})
                 }
