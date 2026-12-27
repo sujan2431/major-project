@@ -273,6 +273,37 @@
         </div>
       </section>
 
+      <!-- 3 Printing Features Bar -->
+      <section class="glass-panel dash-print-panel">
+        <div class="dash-print-head">
+          <h3>🖨️ Print &amp; Export Center</h3>
+          <span>3 quick ways to print or save your screening records</span>
+        </div>
+        <div class="dash-print-grid">
+          <button type="button" id="btn-print-summary" class="dash-print-btn" onclick="window.print()">
+            <span>🖨️</span>
+            <div>
+              <strong>1. Print Screening Summary</strong>
+              <small>Print patient info &amp; X-Ray result</small>
+            </div>
+          </button>
+          <button type="button" id="btn-print-pdf-trigger" class="dash-print-btn" onclick="document.getElementById('btn-download-pdf') && document.getElementById('btn-download-pdf').click()">
+            <span>📄</span>
+            <div>
+              <strong>2. Print / Save PDF Report</strong>
+              <small>Generate official clinical PDF</small>
+            </div>
+          </button>
+          <button type="button" id="btn-print-ticket-trigger" class="dash-print-btn" onclick="var m=document.getElementById('booking-success-modal'); if(m && m.classList.contains('active')){ window.print(); } else { var d=document.getElementById('btn-open-doctor'); if(d) d.click(); }">
+            <span>🎫</span>
+            <div>
+              <strong>3. Print Appointment Ticket</strong>
+              <small>Print or book doctor consultation</small>
+            </div>
+          </button>
+        </div>
+      </section>
+
       <!-- Bottom Info Cards Row -->
       <section class="dash-info-grid">
         <div class="glass-panel dash-info-card">

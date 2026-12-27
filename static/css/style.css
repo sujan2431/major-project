@@ -1662,3 +1662,107 @@ body {
   }
 }
 
+/* 3 Printing Features Panel */
+.dash-print-panel {
+  padding: 1.25rem 1.5rem;
+  margin-top: 1.35rem;
+  border-color: rgba(56, 189, 248, 0.25);
+}
+
+.dash-print-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.95rem;
+}
+
+.dash-print-head h3 {
+  font-family: var(--font-heading);
+  font-size: 1.05rem;
+  color: #38bdf8;
+  margin: 0;
+}
+
+.dash-print-head span {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.dash-print-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.85rem;
+}
+
+.dash-print-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  background: rgba(15, 23, 42, 0.65);
+  color: #f8fafc;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.2s ease;
+}
+
+.dash-print-btn:hover {
+  border-color: #38bdf8;
+  background: rgba(14, 165, 233, 0.16);
+  transform: translateY(-2px);
+}
+
+.dash-print-btn span {
+  font-size: 1.35rem;
+  flex-shrink: 0;
+}
+
+.dash-print-btn strong {
+  display: block;
+  font-size: 0.88rem;
+  color: #ffffff;
+}
+
+.dash-print-btn small {
+  display: block;
+  font-size: 0.75rem;
+  color: #94a3b8;
+}
+
+@media (max-width: 860px) {
+  .dash-print-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  .dash-sidebar,
+  .dash-topbar,
+  .dash-hero-visual,
+  .dash-quick-stack,
+  .dash-print-panel,
+  .action-bar,
+  .btn,
+  .modal-overlay:not(.active) {
+    display: none !important;
+  }
+  body, .dash-body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  .dash-layout {
+    display: block !important;
+  }
+  .glass-panel {
+    background: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    box-shadow: none !important;
+    color: #0f172a !important;
+  }
+}
+
