@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PneumoDetect AI — Pneumonia Detection Dashboard</title>
+  <title>PneumoDetect AI — Multi-Modal Pneumonia Screening System</title>
   <meta name="description" content="AI-Based Pneumonia Detection with Confidence Percentage using Chest X-Ray Analysis powered by Deep Learning.">
 
   <!-- PWA Meta Tags & Manifest for Desktop Installation -->
   <link rel="manifest" href="/manifest.json">
-  <meta name="theme-color" content="#020818">
+  <meta name="theme-color" content="#3b82f6">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -17,337 +17,179 @@
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='icons/favicon.png') }}">
 
   <!-- Google Fonts & Stylesheet -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 
   <!-- Socket.io client script for live doctor consultation -->
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
 </head>
-<body class="dash-body">
+<body>
 
-  <div class="dash-layout">
+  <!-- Top Glass Navigation Bar -->
+  <nav class="navbar glass-panel">
+    <a href="#" class="brand-logo">
+      <div class="brand-icon">🫁</div>
+      <span>PneumoDetect <span style="color: var(--primary-cyan); font-weight: 400;">AI</span></span>
+    </a>
+    <div class="nav-actions">
+      <button id="btn-install-pwa" class="btn btn-install-pwa" style="display: none;">
+        💻 Install Desktop App
+      </button>
+      <button id="btn-open-assistant" class="btn btn-secondary">
+        💬 AI Assistant
+      </button>
+      <button id="btn-open-doctor" class="btn btn-doctor">
+        👨‍⚕️ Find Pulmonologists & Book Appointment
+      </button>
+      {% if session.get('user') %}
+      <span style="padding: 0.45rem 0.85rem; border-radius: 999px; background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.35); color: #e2e8f0; font-size: 0.82rem; font-weight: 600;">
+        {% if session.get('role') == 'admin' %}🛡️ Admin{% elif session.get('role') == 'doctor' %}👨‍⚕️ Doctor{% else %}🧑 Patient{% endif %}: {{ session.get('user') }}
+      </span>
+      <a href="/logout" class="btn btn-secondary" style="text-decoration: none;">
+        Logout
+      </a>
+      {% endif %}
+    </div>
+  </nav>
 
-    <!-- Left Sidebar Navigation -->
-    <aside class="dash-sidebar">
-      <div class="dash-sidebar-top">
-        <a href="/dashboard" class="dash-brand">
-          <div class="dash-brand-icon">
-            <img src="{{ url_for('static', filename='images/lung_login.png') }}"
-                 alt="PneumoDetect AI"
-                 onerror="this.style.display='none'; this.parentElement.textContent='🫁';">
+  <div class="app-container">
+
+    <!-- Hero Header -->
+    <header class="hero-section">
+      <span class="hero-tag">✨ Deep Learning X-Ray Analysis Platform</span>
+      <h1 class="hero-title">AI-Based Pneumonia Detection System</h1>
+      <p class="hero-subtitle">
+        Advanced chest X-Ray screening powered by CNN deep learning — detecting Normal, Bacterial &amp; Viral Pneumonia with confidence scoring &amp; downloadable patient reports.
+      </p>
+    </header>
+
+    <!-- X-Ray Upload Card -->
+    <div class="input-grid" style="grid-template-columns: 1fr; max-width: 600px; margin: 0 auto 2rem;">
+
+      <!-- Modality 1: Chest X-Ray Image Upload -->
+      <div class="input-card glass-panel">
+        <div class="card-header">
+          <div class="card-title-group">
+            <div class="modality-badge badge-xray">📸</div>
+            <h3 class="card-title">Chest X-Ray Image</h3>
           </div>
-          <span>PneumoDetect <span class="brand-accent">AI</span></span>
-        </a>
+          <span style="font-size: 0.75rem; color: var(--text-dim);">CNN Deep Learning Model</span>
+        </div>
 
-        <nav class="dash-nav" aria-label="Main navigation">
-          <a href="#dash-top" class="dash-nav-item active" data-nav="dashboard">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 10v10a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V10"/></svg>
-            <span>Dashboard</span>
-          </a>
-          <a href="#upload-section" class="dash-nav-item" data-nav="upload">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            <span>Upload X-Ray</span>
-          </a>
-          <a href="#results-dashboard" class="dash-nav-item" data-nav="reports" id="nav-reports">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
-            <span>Reports</span>
-          </a>
-          <button type="button" class="dash-nav-item" id="nav-open-chat">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-            <span>Chat</span>
-          </button>
-          <a href="{{ '/logout' if session.get('user') else '/' }}" class="dash-nav-item">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-            <span>{{ 'Logout' if session.get('user') else 'Login / Profile' }}</span>
-          </a>
-        </nav>
+        <div id="xray-dropzone" class="dropzone" title="Click or drag an image here">
+          <div id="xray-dropzone-content">
+            <div class="dropzone-icon">🫁</div>
+            <div class="dropzone-text">Drag & Drop Chest X-Ray Here</div>
+            <div class="dropzone-hint">JPG, PNG, BMP (PA View)</div>
+            <span class="dropzone-browse-btn">📂 Click to Browse File</span>
+          </div>
+          <img id="xray-preview" style="display:none; max-width:100%; max-height:160px; border-radius:8px; margin-top:0.5rem;" alt="X-Ray Preview">
+          <input type="file" id="xray-file-input" accept="image/*" style="display:none;">
+        </div>
 
-        <div class="sidebar-ai-pill">
-          <div class="sidebar-ai-icon">🛡️</div>
-          <div class="sidebar-ai-text">
-            <strong>AI-Powered</strong>
-            <span>Pneumonia Detection</span>
+        <!-- Non-X-ray Rejection Error Banner -->
+        <div id="xray-error-alert" style="display: none; margin-top: 1rem; padding: 0.9rem 1.1rem; background: rgba(239, 68, 68, 0.15); border: 1.5px solid #ef4444; border-radius: 8px; color: #fca5a5; font-size: 0.88rem; line-height: 1.45;">
+          <div style="display: flex; align-items: flex-start; gap: 0.75rem;">
+            <span style="font-size: 1.3rem;">🚫</span>
+            <div style="flex: 1;">
+              <strong style="color: #ef4444; font-size: 0.95rem; display: block; margin-bottom: 0.25rem;">Non-X-Ray Image Detected</strong>
+              <span id="xray-error-msg">Only genuine chest X-ray images can be analyzed. Please upload a standard chest radiograph.</span>
+            </div>
           </div>
         </div>
       </div>
 
-      <div class="dash-sidebar-bottom">
-        <svg class="sidebar-ecg" viewBox="0 0 200 44" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <path d="M0 24 H48 L56 24 L64 14 L72 34 L82 6 L92 38 L100 20 L108 24 H150 L158 18 L166 30 L174 24 H200"
-                stroke="#22d3ee" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <p class="sidebar-tagline">Breathe Healthy<br>Live Better</p>
+    </div>
+
+    <!-- Patient Demographic Information Form -->
+    <div class="glass-panel" style="padding: 1.5rem; margin-bottom: 2rem;">
+      <h3 style="font-family: var(--font-heading); margin-bottom: 1rem; font-size: 1.1rem; color: var(--primary-cyan);">
+        📋 Patient Information (For PDF Clinical Report)
+      </h3>
+      <div class="patient-form-grid">
+        <div class="form-group">
+          <label class="form-label" for="input-patient-name">Patient Full Name</label>
+          <input type="text" id="input-patient-name" class="form-input" placeholder="e.g. John Doe" value="John Doe">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="input-patient-id">Patient ID Number</label>
+          <input type="text" id="input-patient-id" class="form-input" placeholder="e.g. PT-94821" value="PT-94821">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="input-patient-age">Age</label>
+          <input type="text" id="input-patient-age" class="form-input" placeholder="e.g. 42" value="42">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="input-patient-gender">Gender</label>
+          <select id="input-patient-gender" class="form-input">
+            <option value="Male">Male</option>
+            <option value="Female">Female</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="input-patient-date">Examination Date</label>
+          <input type="date" id="input-patient-date" class="form-input">
+        </div>
       </div>
-    </aside>
+    </div>
 
-    <!-- Main Dashboard Shell -->
-    <main class="dash-main" id="dash-top">
+    <!-- Main Action Button -->
+    <div class="action-bar">
+      <button id="btn-analyze-all" class="btn btn-primary" style="padding: 0.85rem 2.2rem; font-size: 1rem;">
+        🔬 Analyze X-Ray with AI
+      </button>
+    </div>
 
-      <!-- Top Utility Bar -->
-      <header class="dash-topbar">
-        <div class="dash-mobile-brand">
-          <span class="brand-accent" style="font-weight:700;">PneumoDetect AI</span>
+    <!-- UNIFIED RESULTS DASHBOARD SECTION -->
+    <section id="results-dashboard" class="results-dashboard">
+
+      <!-- Overall Clinical Impression Banner -->
+      <div id="overall-banner" class="overall-banner banner-low">
+        <div class="banner-content">
+          <h3 id="banner-title">X-Ray Analysis Completed</h3>
+          <p id="banner-text">AI is evaluating radiographic features across the chest X-Ray for pneumonia indicators.</p>
         </div>
-        <div class="dash-topbar-actions">
-          <button id="btn-install-pwa" class="btn btn-install-pwa" style="display: none; padding: 0.45rem 0.9rem; font-size: 0.82rem;">
-            💻 Install App
-          </button>
-          {% if session.get('user') %}
-          <span class="dash-user-pill">
-            <span class="dash-avatar">
-              {% if session.get('role') == 'admin' %}🛡️{% elif session.get('role') == 'doctor' %}👨‍⚕️{% else %}🧑{% endif %}
-            </span>
-            Welcome, {{ session.get('user') }}
-          </span>
-          <a href="/logout" class="dash-logout-link">Logout</a>
-          {% else %}
-          <a href="/" class="dash-user-pill" style="text-decoration:none;">
-            <span class="dash-avatar">🧑</span>
-            Welcome, Patient
-          </a>
-          {% endif %}
-        </div>
-      </header>
-
-      <!-- Hero Section -->
-      <section class="dash-hero">
-        <div class="dash-hero-text">
-          <h1 class="dash-hero-title">Pneumo<span>Detect AI</span></h1>
-          <p class="dash-hero-subtitle">AI-Powered Pneumonia Detection from Chest X-Ray</p>
-          <p class="dash-hero-pillars">Fast &bull; Accurate &bull; Reliable</p>
-        </div>
-        <div class="dash-hero-visual">
-          <img src="{{ url_for('static', filename='images/lung_hero.png') }}"
-               alt="Holographic lung illustration"
-               onerror="this.parentElement.style.display='none';">
-          <span class="hero-illustration-badge">Illustration only</span>
-        </div>
-      </section>
-
-      <!-- Main Action Grid: Upload Card + Quick Action Buttons -->
-      <section class="dash-action-grid" id="upload-section">
-
-        <!-- Chest X-Ray Upload Card -->
-        <div class="input-card dash-upload-card glass-panel">
-          <div class="dash-upload-header">
-            <div class="upload-cloud-icon" aria-hidden="true">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z"/></svg>
-            </div>
-            <div>
-              <h2 class="dash-upload-title">Upload Chest X-Ray</h2>
-              <p class="dash-upload-sub">Drag &amp; drop your X-Ray image here or click to upload</p>
-            </div>
-          </div>
-
-          <div id="xray-dropzone" class="dropzone dash-dropzone" title="Click or drag an image here">
-            <div id="xray-dropzone-content">
-              <div class="dash-dropzone-icon" aria-hidden="true">
-                <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#93c5fd" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-              </div>
-              <span class="dash-choose-btn">📁 Choose File</span>
-            </div>
-            <img id="xray-preview" style="display:none; max-width:100%; max-height:150px; border-radius:10px; margin-top:0.5rem;" alt="X-Ray Preview">
-            <input type="file" id="xray-file-input" accept="image/*" style="display:none;">
-          </div>
-
-          <div class="dash-upload-formats">Supported formats: JPG, PNG, BMP (PA View)</div>
-
-          <!-- Non-X-ray Rejection Error Banner -->
-          <div id="xray-error-alert" style="display: none; margin-top: 0.9rem; padding: 0.85rem 1rem; background: rgba(239, 68, 68, 0.15); border: 1.5px solid #ef4444; border-radius: 10px; color: #fca5a5; font-size: 0.86rem; line-height: 1.45;">
-            <div style="display: flex; align-items: flex-start; gap: 0.65rem;">
-              <span style="font-size: 1.2rem;">🚫</span>
-              <div style="flex: 1;">
-                <strong style="color: #ef4444; font-size: 0.92rem; display: block; margin-bottom: 0.2rem;">Non-X-Ray Image Detected</strong>
-                <span id="xray-error-msg">Only genuine chest X-ray images can be analyzed. Please upload a standard chest radiograph.</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Right Quick Action Stack -->
-        <div class="dash-quick-stack">
-          <button type="button" id="btn-quick-reports" class="quick-action-btn qa-blue">
-            <span class="qa-left">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z"/></svg>
-              View Reports
-            </span>
-            <span class="qa-arrow">&rarr;</span>
-          </button>
-
-          <button type="button" id="btn-open-assistant" class="quick-action-btn qa-teal">
-            <span class="qa-left">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg>
-              Chat with AI
-            </span>
-            <span class="qa-arrow">&rarr;</span>
-          </button>
-
-          <button type="button" id="btn-open-doctor" class="quick-action-btn qa-purple">
-            <span class="qa-left">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z"/></svg>
-              Consult Doctor
-            </span>
-            <span class="qa-arrow">&rarr;</span>
-          </button>
-        </div>
-
-      </section>
-
-      <!-- Patient Information & Analyze Action Card -->
-      <section class="glass-panel dash-patient-panel">
-        <div class="dash-patient-head">
-          <h3>📋 Patient Information <span style="font-weight:400; color:var(--text-muted); font-size:0.88rem;">(For PDF Clinical Report)</span></h3>
-        </div>
-        <div class="patient-form-grid">
-          <div class="form-group">
-            <label class="form-label" for="input-patient-name">Patient Full Name</label>
-            <input type="text" id="input-patient-name" class="form-input" placeholder="e.g. John Doe" value="{{ session.get('user') or 'John Doe' }}">
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="input-patient-id">Patient ID Number</label>
-            <input type="text" id="input-patient-id" class="form-input" placeholder="e.g. PT-94821" value="PT-94821">
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="input-patient-age">Age</label>
-            <input type="text" id="input-patient-age" class="form-input" placeholder="e.g. 42" value="42">
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="input-patient-gender">Gender</label>
-            <select id="input-patient-gender" class="form-input">
-              <option value="Male">Male</option>
-              <option value="Female">Female</option>
-              <option value="Other">Other</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="input-patient-date">Examination Date</label>
-            <input type="date" id="input-patient-date" class="form-input">
-          </div>
-        </div>
-
-        <div class="action-bar" style="margin-top: 1.25rem; margin-bottom: 0;">
-          <button id="btn-analyze-all" class="btn btn-primary" style="padding: 0.85rem 2.2rem; font-size: 1rem;">
-            🔬 Analyze X-Ray with AI
-          </button>
-        </div>
-      </section>
-
-      <!-- UNIFIED RESULTS DASHBOARD SECTION -->
-      <section id="results-dashboard" class="results-dashboard">
-        <div id="overall-banner" class="overall-banner banner-low">
-          <div class="banner-content">
-            <h3 id="banner-title">X-Ray Analysis Completed</h3>
-            <p id="banner-text">AI is evaluating radiographic features across the chest X-Ray for pneumonia indicators.</p>
-          </div>
-          <button id="btn-banner-doctor" class="btn btn-doctor">
-            👨‍⚕️ Consult Doctor Now
-          </button>
-        </div>
-
-        <div class="results-grid" style="grid-template-columns: 1fr; max-width: 600px; margin: 0 auto;">
-          <div id="res-xray-card" class="result-card glass-panel">
-            <div class="card-header">
-              <h4 class="card-title">📸 Chest X-Ray Analysis</h4>
-              <span class="result-badge badge-normal">Pending</span>
-            </div>
-
-            <div class="confidence-meter-container">
-              <div class="confidence-radial" style="--val: 0;">
-                <span class="confidence-val">0%</span>
-              </div>
-              <div class="meter-details">
-                <div class="meter-label">Model Confidence</div>
-                <div class="meter-class">Not Evaluated</div>
-              </div>
-            </div>
-            <p class="card-desc" style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;"></p>
-          </div>
-        </div>
-
-        <div style="display: flex; gap: 1rem; justify-content: center; align-items: center; margin-top: 2rem; flex-wrap: wrap;">
-          <button id="btn-download-pdf" class="btn btn-secondary" style="padding: 0.85rem 2rem;">
-            📄 Download Patient PDF Report
-          </button>
-          <button id="btn-open-email-modal" class="btn btn-primary" style="padding: 0.85rem 2rem; background: linear-gradient(135deg, #ea4335, #c5221f); box-shadow: 0 4px 15px rgba(234, 67, 53, 0.4);">
-            📧 Send Report via Gmail
-          </button>
-        </div>
-      </section>
-
-      <!-- 3 Printing Features Bar -->
-      <section class="glass-panel dash-print-panel">
-        <div class="dash-print-head">
-          <h3>🖨️ Print &amp; Export Center</h3>
-          <span>3 quick ways to print or save your screening records</span>
-        </div>
-        <div class="dash-print-grid">
-          <button type="button" id="btn-print-summary" class="dash-print-btn" onclick="window.print()">
-            <span>🖨️</span>
-            <div>
-              <strong>1. Print Screening Summary</strong>
-              <small>Print patient info &amp; X-Ray result</small>
-            </div>
-          </button>
-          <button type="button" id="btn-print-pdf-trigger" class="dash-print-btn" onclick="document.getElementById('btn-download-pdf') && document.getElementById('btn-download-pdf').click()">
-            <span>📄</span>
-            <div>
-              <strong>2. Print / Save PDF Report</strong>
-              <small>Generate official clinical PDF</small>
-            </div>
-          </button>
-          <button type="button" id="btn-print-ticket-trigger" class="dash-print-btn" onclick="var m=document.getElementById('booking-success-modal'); if(m && m.classList.contains('active')){ window.print(); } else { var d=document.getElementById('btn-open-doctor'); if(d) d.click(); }">
-            <span>🎫</span>
-            <div>
-              <strong>3. Print Appointment Ticket</strong>
-              <small>Print or book doctor consultation</small>
-            </div>
-          </button>
-        </div>
-      </section>
-
-      <!-- Bottom Info Cards Row -->
-      <section class="dash-info-grid">
-        <div class="glass-panel dash-info-card">
-          <div class="dash-about-content">
-            <h3>🫁 About PneumoDetect AI</h3>
-            <p>
-              An AI-assisted screening tool that analyzes chest X-rays for Normal, Bacterial, and Viral Pneumonia indicators with confidence scoring and downloadable clinical PDF reports.
-            </p>
-            <button type="button" id="btn-learn-more" class="dash-learn-btn">
-              Learn More &rarr;
-            </button>
-          </div>
-          <div class="dash-about-thumb">
-            <img src="{{ url_for('static', filename='images/lung_login.png') }}"
-                 alt="Lung illustration"
-                 onerror="this.style.display='none';">
-            <span>Illustration only</span>
-          </div>
-        </div>
-
-        <div class="glass-panel dash-info-card dash-features-card">
-          <div>
-            <h3>✅ Quick Features</h3>
-            <ul class="dash-feature-list">
-              <li><span class="feat-check">✓</span> 3-Class X-Ray Screening</li>
-              <li><span class="feat-check">✓</span> Confidence Percentage</li>
-              <li><span class="feat-check">✓</span> Detailed PDF &amp; Gmail Reports</li>
-              <li><span class="feat-check">✓</span> Private Doctor Consultation</li>
-            </ul>
-          </div>
-          <div class="dash-accuracy-ring" style="--acc: 98.8;">
-            <div class="dash-accuracy-inner">
-              <strong>98.8%</strong>
-              <span>Val. Accuracy</span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <div class="dash-demo-disclaimer">
-        ⚠️ Demo only, not medical advice. In an emergency call 108.
+        <button id="btn-banner-doctor" class="btn btn-doctor">
+          👨‍⚕️ Consult Doctor Now
+        </button>
       </div>
 
-    </main>
+      <!-- X-Ray Result Card -->
+      <div class="results-grid" style="grid-template-columns: 1fr; max-width: 600px; margin: 0 auto;">
+
+        <!-- Result Card: X-Ray -->
+        <div id="res-xray-card" class="result-card glass-panel">
+          <div class="card-header">
+            <h4 class="card-title">📸 Chest X-Ray Analysis</h4>
+            <span class="result-badge badge-normal">Pending</span>
+          </div>
+
+          <div class="confidence-meter-container">
+            <div class="confidence-radial" style="--val: 0;">
+              <span class="confidence-val">0%</span>
+            </div>
+            <div class="meter-details">
+              <div class="meter-label">Model Confidence</div>
+              <div class="meter-class">Not Evaluated</div>
+            </div>
+          </div>
+          <p class="card-desc" style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;"></p>
+        </div>
+
+      </div>
+
+      <!-- PDF Download & Email Buttons -->
+      <div style="display: flex; gap: 1rem; justify-content: center; align-items: center; margin-top: 2rem; flex-wrap: wrap;">
+        <button id="btn-download-pdf" class="btn btn-secondary" style="padding: 0.85rem 2rem;">
+          📄 Download Patient PDF Report
+        </button>
+        <button id="btn-open-email-modal" class="btn btn-primary" style="padding: 0.85rem 2rem; background: linear-gradient(135deg, #ea4335, #c5221f); box-shadow: 0 4px 15px rgba(234, 67, 53, 0.4);">
+          📧 Send Report via Gmail
+        </button>
+      </div>
+
+    </section>
+
   </div>
 
   <!-- AI Health Assistant Chatbot Modal -->
@@ -374,30 +216,38 @@
   <!-- India Pulmonologist Directory & Consultation Modal -->
   <div id="doctor-modal" class="modal-overlay">
     <div class="doctor-modal-panel glass-panel">
+      
+      <!-- Modal Header -->
       <div class="chat-header">
         <div class="chat-title">
-          <span>👨‍⚕️ India Pulmonologist Directory &amp; Consultation</span>
+          <span>👨‍⚕️ India Pulmonologist Directory & Consultation</span>
         </div>
         <button id="btn-close-doctor" class="btn-close">&times;</button>
       </div>
 
+      <!-- Navigation Tabs: Directory vs Live Consultation -->
       <div class="doctor-tabs">
-        <button id="tab-btn-directory" class="doc-tab-btn active">🏥 Find Pulmonologist &amp; Book</button>
+        <button id="tab-btn-directory" class="doc-tab-btn active">🏥 Find Pulmonologist & Book</button>
         <button id="tab-btn-chat" class="doc-tab-btn">💬 Live Tele-Consult Chat</button>
       </div>
 
       <!-- TAB 1: Pulmonologist Directory & Booking -->
       <div id="tab-content-directory" class="doc-tab-content active">
+        <!-- Search & City Filter Bar -->
         <div class="directory-filter-bar">
           <div class="search-input-wrapper">
             <input type="text" id="doc-search-input" placeholder="🔍 Search doctor by name, hospital, or city (e.g. Bangalore, Delhi, Mumbai)...">
           </div>
           <div id="city-pills-container" class="city-pills">
             <span class="city-pill active" data-city="all">All India</span>
+            <!-- Dynamically populated city pills -->
           </div>
         </div>
 
-        <div id="pulmonologist-grid" class="pulmonologist-grid"></div>
+        <!-- Pulmonologist Cards Grid -->
+        <div id="pulmonologist-grid" class="pulmonologist-grid">
+          <!-- Dynamically populated from /api/doctors -->
+        </div>
       </div>
 
       <!-- TAB 2: Live Consultation Chat Room -->
@@ -426,6 +276,7 @@
           <button id="btn-doc-chat-send" class="btn btn-doctor">Send</button>
         </div>
       </div>
+
     </div>
   </div>
 
@@ -440,11 +291,14 @@
       </div>
 
       <div class="booking-modal-body">
-        <div id="booking-doctor-header" class="selected-doc-summary"></div>
+        <!-- Selected Doctor Card Header -->
+        <div id="booking-doctor-header" class="selected-doc-summary">
+          <!-- Dynamically populated -->
+        </div>
 
         <form id="appointment-form">
           <input type="hidden" id="book-doc-id">
-
+          
           <div class="patient-form-grid" style="grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem;">
             <div class="form-group">
               <label class="form-label" for="book-patient-name">Patient Full Name *</label>
@@ -493,7 +347,7 @@
 
           <div class="action-bar" style="margin-top: 1.5rem;">
             <button type="submit" id="btn-submit-booking" class="btn btn-doctor" style="width: 100%; justify-content: center; padding: 0.85rem;">
-              ✅ Confirm &amp; Generate Appointment Receipt
+              ✅ Confirm & Generate Appointment Receipt
             </button>
           </div>
         </form>
@@ -537,11 +391,11 @@
               <strong id="receipt-patient-name" class="detail-value">Ramesh Kumar</strong>
             </div>
             <div>
-              <span class="detail-label">Date &amp; Time Slot</span>
+              <span class="detail-label">Date & Time Slot</span>
               <strong id="receipt-datetime" class="detail-value">2026-09-02 | 10:00 AM</strong>
             </div>
             <div>
-              <span class="detail-label">Mode &amp; Fee</span>
+              <span class="detail-label">Mode & Fee</span>
               <strong id="receipt-mode-fee" class="detail-value">Video Consult (₹1500)</strong>
             </div>
             <div style="grid-column: span 2;">
@@ -604,41 +458,5 @@
   </div>
 
   <script src="{{ url_for('static', filename='js/main.js') }}?v=7"></script>
-  <script>
-    // Sidebar & Quick Action navigation helpers
-    (function () {
-      const navChat = document.getElementById('nav-open-chat');
-      const btnAssistant = document.getElementById('btn-open-assistant');
-      const btnQuickReports = document.getElementById('btn-quick-reports');
-      const btnLearnMore = document.getElementById('btn-learn-more');
-      const resultsEl = document.getElementById('results-dashboard');
-      const navItems = document.querySelectorAll('.dash-nav-item[data-nav]');
-
-      if (navChat && btnAssistant) {
-        navChat.addEventListener('click', () => btnAssistant.click());
-      }
-      if (btnLearnMore && btnAssistant) {
-        btnLearnMore.addEventListener('click', () => btnAssistant.click());
-      }
-      if (btnQuickReports) {
-        btnQuickReports.addEventListener('click', () => {
-          if (resultsEl && window.getComputedStyle(resultsEl).display !== 'none') {
-            resultsEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          } else {
-            const upload = document.getElementById('upload-section');
-            if (upload) upload.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            const btnAnalyze = document.getElementById('btn-analyze-all');
-            if (btnAnalyze) btnAnalyze.focus();
-          }
-        });
-      }
-      navItems.forEach((item) => {
-        item.addEventListener('click', () => {
-          navItems.forEach((n) => n.classList.remove('active'));
-          item.classList.add('active');
-        });
-      });
-    })();
-  </script>
 </body>
 </html>
