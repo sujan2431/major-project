@@ -1,13 +1,7 @@
-tensorflow>=2.12
-opencv-python
-numpy
-matplotlib
-jupyter
-kaggle
 flask>=3.0
-flask-socketio
-librosa
-soundfile
-scipy
+python-dotenv
+werkzeug
+numpy
+opencv-python-headless
 pillow
 reportlab

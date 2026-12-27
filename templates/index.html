@@ -40,6 +40,14 @@
       <button id="btn-open-doctor" class="btn btn-doctor">
         👨‍⚕️ Find Pulmonologists & Book Appointment
       </button>
+      {% if session.get('user') %}
+      <span style="padding: 0.45rem 0.85rem; border-radius: 999px; background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.35); color: #e2e8f0; font-size: 0.82rem; font-weight: 600;">
+        {% if session.get('role') == 'admin' %}🛡️ Admin{% elif session.get('role') == 'doctor' %}👨‍⚕️ Doctor{% else %}🧑 Patient{% endif %}: {{ session.get('user') }}
+      </span>
+      <a href="/logout" class="btn btn-secondary" style="text-decoration: none;">
+        Logout
+      </a>
+      {% endif %}
     </div>
   </nav>
 
@@ -247,19 +255,24 @@
         <div style="padding: 0.75rem 1.25rem; border-bottom: 1px solid var(--border-glass); background: rgba(15, 23, 42, 0.4);">
           <div class="doctor-card-mini">
             <div class="doctor-info">
-              <h4 style="margin:0; font-size:1rem; color:var(--text-light);">Dr. Arvind Kumar & Duty Pulmonologists</h4>
-              <p style="margin:0; font-size:0.8rem; color:var(--text-muted);">Chest Surgery Institute & All-India Tele-Respiratory Care</p>
+              <h4 id="doctor-chat-header-name" style="margin:0; font-size:1rem; color:var(--text-light);">{{ doctor_status.doctor_name if doctor_status else 'Demo Doctor' }} — Tele-Consult</h4>
+              <p style="margin:0; font-size:0.8rem; color:var(--text-muted);">Private Patient Consultation Channel</p>
             </div>
-            <span style="font-size: 0.75rem; color: #10b981; font-weight: 600;">● Online Channel</span>
+            <span id="doctor-online-status" style="font-size: 0.78rem; font-weight: 600; color: {{ '#10b981' if (doctor_status and doctor_status.online) else '#f87171' }};">
+              {{ '● Doctor online' if (doctor_status and doctor_status.online) else '● Doctor offline' }}
+            </span>
+          </div>
+          <div style="margin-top: 0.6rem; padding: 0.5rem 0.75rem; border-radius: 8px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.4); color: #fde68a; font-size: 0.78rem; font-weight: 500;">
+            ⚠️ Demo only, not medical advice. In an emergency call 108.
           </div>
         </div>
         <div id="doctor-chat-messages" class="chat-messages">
           <div class="chat-msg msg-doctor">
-            Welcome to the AI & Medical Consultation Channel. You can share your screening results with an on-call pulmonologist for live guidance.
+            Welcome to your private consultation room. Messages sent here are only visible to you and the logged-in doctor.
           </div>
         </div>
         <div class="chat-input-bar">
-          <input type="text" id="doc-chat-input" placeholder="Type message to pulmonologist...">
+          <input type="text" id="doc-chat-input" placeholder="Type message to doctor...">
           <button id="btn-doc-chat-send" class="btn btn-doctor">Send</button>
         </div>
       </div>
@@ -357,7 +370,7 @@
           <div class="ticket-header">
             <div>
               <div class="ticket-badge">INDIAN MEDICAL APPOINTMENT</div>
-              <h3 id="receipt-doc-name" style="margin: 0.3rem 0; color: var(--text-light);">Dr. Arvind Kumar</h3>
+              <h3 id="receipt-doc-name" style="margin: 0.3rem 0; color: var(--text-light);">Demo Doctor</h3>
               <p id="receipt-doc-hospital" style="margin: 0; font-size: 0.85rem; color: var(--primary-cyan);">Medanta The Medicity · Delhi NCR</p>
             </div>
             <div class="ticket-token">
@@ -444,6 +457,6 @@
     </div>
   </div>
 
-  <script src="{{ url_for('static', filename='js/main.js') }}?v=3"></script>
+  <script src="{{ url_for('static', filename='js/main.js') }}?v=7"></script>
 </body>
 </html>

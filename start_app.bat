@@ -1,4 +1,5 @@
 @echo off
+cd /d "%~dp0"
 title PneumoDetect AI - Starting...
 color 0B
 
@@ -18,14 +19,19 @@ for /f "tokens=5" %%a in ('netstat -aon ^| findstr :5000 ^| findstr LISTENING 2^
 timeout /t 2 /nobreak >nul
 
 echo [OK] Port 5000 cleared.
-echo [..] Loading AI models (this may take 10-20 seconds)...
+echo [..] Loading AI models (this may take ~60 seconds)...
 echo.
 
 :: Start the Flask server in background
 start "PneumoDetect Server" /B .venv\Scripts\python.exe app.py
 
-:: Wait for server to start
-timeout /t 12 /nobreak >nul
+:: Wait until port 5000 is actually listening (up to ~90 seconds)
+:waitloop
+netstat -aon | findstr ":5000 " | findstr "LISTENING" >nul 2>&1
+if errorlevel 1 (
+    timeout /t 2 /nobreak >nul
+    goto waitloop
+)
 
 :: Open browser
 echo [OK] Server started! Opening browser...

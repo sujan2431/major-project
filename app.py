@@ -13,12 +13,15 @@
 # =============================================================================
 
 import os
+import re
 import json
 import time
+import secrets
 import numpy as np
 import cv2
 from flask import Flask, request, render_template, jsonify, send_file, send_from_directory, make_response, redirect, url_for, session, flash
 from werkzeug.utils import secure_filename
+from werkzeug.security import check_password_hash
 from PIL import Image
 from io import BytesIO
 
@@ -66,9 +69,61 @@ except ImportError:
 #  Flask App & SocketIO Initialization
 # ---------------------------------------------------------------------------
 app = Flask(__name__)
-app.config['SECRET_KEY'] = 'pneumo_detect_secret_key_2026'
+app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
 
-UPLOAD_FOLDER = os.path.join('static', 'uploads')
+DOCTOR_USERNAME = (os.environ.get('DOCTOR_USERNAME') or '').strip().lower()
+DOCTOR_PASSWORD_HASH = (os.environ.get('DOCTOR_PASSWORD_HASH') or '').strip()
+DOCTOR_NAME = (os.environ.get('DOCTOR_NAME') or 'Demo Doctor').strip() or 'Demo Doctor'
+
+CHAT_ROOMS = {}
+ONLINE_DOCTORS = {}
+
+
+def get_doctor_status_payload():
+    if ONLINE_DOCTORS:
+        doc_name = next(iter(ONLINE_DOCTORS.values()))
+        return {'online': True, 'doctor_name': doc_name}
+    return {'online': False, 'doctor_name': DOCTOR_NAME}
+
+
+def ensure_patient_room(room_id, patient_name=None, screening=None):
+    now_str = time.strftime("%Y-%m-%d %H:%M:%S")
+    if room_id not in CHAT_ROOMS:
+        CHAT_ROOMS[room_id] = {
+            'room_id': room_id,
+            'patient_name': (patient_name or 'Patient').strip()[:60] or 'Patient',
+            'logged_in_at': time.strftime("%H:%M"),
+            'screening': screening or 'No X-ray yet',
+            'messages': [],
+            'last_active': now_str
+        }
+    else:
+        if patient_name:
+            CHAT_ROOMS[room_id]['patient_name'] = patient_name.strip()[:60] or 'Patient'
+        if screening:
+            CHAT_ROOMS[room_id]['screening'] = screening
+        CHAT_ROOMS[room_id]['last_active'] = now_str
+    return CHAT_ROOMS[room_id]
+
+
+def get_active_rooms_summary():
+    rooms = []
+    for room_id, room_data in CHAT_ROOMS.items():
+        msgs = room_data.get('messages', [])
+        last_msg = msgs[-1]['text'] if msgs else ''
+        rooms.append({
+            'room_id': room_id,
+            'patient_name': room_data.get('patient_name', 'Patient'),
+            'logged_in_at': room_data.get('logged_in_at', ''),
+            'screening': room_data.get('screening', 'No X-ray yet'),
+            'message_count': len(msgs),
+            'last_message': last_msg,
+            'last_active': room_data.get('last_active', '')
+        })
+    rooms.sort(key=lambda r: r['last_active'], reverse=True)
+    return rooms
+
+UPLOAD_FOLDER = '/tmp/uploads' if os.environ.get('VERCEL') else os.path.join('static', 'uploads')
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 
@@ -134,7 +189,7 @@ DOCTORS_DB = [
     # ── Delhi NCR ─────────────────────────────────────────────────────────────
     {
         'id': 'doc_del_1',
-        'name': 'Dr. Arvind Kumar',
+        'name': 'Demo Doctor',
         'qualification': 'MBBS, MS, FACS, FCCP',
         'specialty': 'Senior Pulmonologist & Robotic Chest Surgeon',
         'hospital': 'Medanta The Medicity',
@@ -1200,12 +1255,15 @@ DOCTORS_DB = [
     }
 ]
 
-# Ensure every doctor in DOCTORS_DB has a verified phone number
+# Ensure every doctor in DOCTORS_DB has a verified phone number and Gmail address
 for idx, doc in enumerate(DOCTORS_DB):
     if 'phone' not in doc:
         code_prefix = 98450 + (idx * 17) % 900
         number_suffix = 10000 + (idx * 313) % 89999
         doc['phone'] = f"+91 {code_prefix} {number_suffix:05d}"
+    if 'email' not in doc:
+        slug = re.sub(r'[^a-z0-9]+', '.', doc['name'].lower().replace('dr.', '').strip()).strip('.')
+        doc['email'] = f"{slug}@gmail.com"
 
 
 # ---------------------------------------------------------------------------
@@ -1934,21 +1992,67 @@ def login_page():
 
 
 
-@app.route('/login', methods=['POST'])
+ADMIN_USERNAME = 'sujan@gmail.com'
+ADMIN_PASSWORD = '243128'
+
+
+@app.route('/login', methods=['GET', 'POST'])
 def login():
-    username = request.form.get('username')
-    password = request.form.get('password')
+    if request.method == 'GET':
+        return redirect(url_for('login_page'))
+    username = (request.form.get('username') or '').strip()
+    password = request.form.get('password') or ''
     role = request.form.get('role', 'patient')
+    if role == 'admin':
+        if username.lower() == ADMIN_USERNAME and password == ADMIN_PASSWORD:
+            session['user'] = ADMIN_USERNAME
+            session['role'] = 'admin'
+            return redirect(url_for('dashboard'))
+        flash('Invalid Admin username or password.', 'error')
+        return redirect(url_for('login_page'))
+    if role == 'doctor':
+        if not DOCTOR_USERNAME or not DOCTOR_PASSWORD_HASH:
+            flash('Doctor login is not configured on the server.', 'error')
+            return redirect(url_for('login_page'))
+        if username.lower() == DOCTOR_USERNAME and check_password_hash(DOCTOR_PASSWORD_HASH, password):
+            session['user'] = DOCTOR_USERNAME
+            session['role'] = 'doctor'
+            session['doctor_name'] = DOCTOR_NAME
+            return redirect(url_for('doctor_portal'))
+        flash('Invalid Doctor username or password.', 'error')
+        return redirect(url_for('login_page'))
     if username and password:
         session['user'] = username
-        session['role'] = role
+        session['role'] = 'patient'
+        session['chat_room_id'] = session.get('chat_room_id') or f"patient_{secrets.token_hex(8)}"
+        ensure_patient_room(session['chat_room_id'], patient_name=username)
+        if SOCKETIO_AVAILABLE:
+            socketio.emit('doctor_rooms_updated', {'rooms': get_active_rooms_summary()}, to='doctors_lobby')
         return redirect(url_for('dashboard'))
+    flash('Please enter both username and password.', 'error')
     return redirect(url_for('login_page'))
 
 
 @app.route('/dashboard')
 def dashboard():
-    return render_template('index.html')
+    if not session.get('chat_room_id'):
+        session['chat_room_id'] = f"patient_{secrets.token_hex(8)}"
+    return render_template(
+        'index.html',
+        doctor_status=get_doctor_status_payload()
+    )
+
+
+@app.route('/doctor')
+def doctor_portal():
+    if session.get('role') != 'doctor':
+        flash('Please sign in as a Doctor to access the Doctor Portal.', 'error')
+        return redirect(url_for('login_page'))
+    return render_template(
+        'doctor.html',
+        doctor_name=session.get('doctor_name', DOCTOR_NAME),
+        initial_rooms=get_active_rooms_summary()
+    )
 
 
 @app.route('/logout')
@@ -1995,6 +2099,15 @@ def upload_predict_xray():
             'is_xray': False,
             'details': prediction.get('rejection_reason', 'Only Chest X-Ray images can be analyzed.')
         }), 400
+
+    if session.get('chat_room_id') and session.get('role') != 'doctor':
+        ensure_patient_room(
+            session['chat_room_id'],
+            patient_name=session.get('user'),
+            screening=f"{prediction['result']} ({prediction['confidence']}%)"
+        )
+        if SOCKETIO_AVAILABLE:
+            socketio.emit('doctor_rooms_updated', {'rooms': get_active_rooms_summary()}, to='doctors_lobby')
 
     return jsonify({
         'result': prediction['result'],
@@ -2281,6 +2394,7 @@ def get_doctors():
             or search in d['hospital'].lower()
             or search in d['city'].lower()
             or search in d['specialty'].lower()
+            or search in d.get('email', '').lower()
         ]
 
     cities = sorted(list(set(d['city'] for d in DOCTORS_DB)))
@@ -2336,80 +2450,127 @@ def book_appointment():
 
 
 if SOCKETIO_AVAILABLE:
+    @socketio.on('connect')
+    def handle_connect():
+        emit('doctor_status', get_doctor_status_payload(), to=request.sid)
+
+    @socketio.on('disconnect')
+    def handle_disconnect():
+        if request.sid in ONLINE_DOCTORS:
+            ONLINE_DOCTORS.pop(request.sid, None)
+            socketio.emit('doctor_status', get_doctor_status_payload())
+
     @socketio.on('join_doctor_room')
     def handle_join_room(data):
-        room = data.get('room', 'consultation_room_default')
-        user_name = data.get('user', 'Patient')
+        data = data or {}
+        if session.get('role') == 'doctor':
+            emit('chat_error', {'error': 'Doctors must use the /doctor portal.'}, to=request.sid)
+            return
+        room = session.get('chat_room_id')
+        if not room:
+            emit('chat_error', {'error': 'Unauthorized: no patient chat room assigned.'}, to=request.sid)
+            return
+        requested_room = data.get('room')
+        if requested_room and requested_room != room:
+            emit('chat_error', {'error': 'Access denied to another patient room.'}, to=request.sid)
+            return
+
+        user_name = (data.get('user') or session.get('user') or 'Patient').strip()[:60] or 'Patient'
+        ensure_patient_room(room, patient_name=user_name)
+
         join_room(room)
-        emit('chat_message', {
-            'sender': 'System',
-            'text': f"{user_name} connected to live doctor consultation channel.",
-            'time': time.strftime("%H:%M")
-        }, to=room)
+        emit('room_history', {
+            'room_id': room,
+            'messages': CHAT_ROOMS[room]['messages']
+        }, to=request.sid)
+        emit('doctor_status', get_doctor_status_payload(), to=request.sid)
+        socketio.emit('doctor_rooms_updated', {'rooms': get_active_rooms_summary()}, to='doctors_lobby')
 
     @socketio.on('send_chat_message')
     def handle_send_message(data):
-        room = data.get('room', 'consultation_room_default')
-        sender = data.get('sender', 'Patient')
-        text = data.get('text', '')
-        emit('chat_message', {
-            'sender': sender,
+        data = data or {}
+        if session.get('role') == 'doctor':
+            emit('chat_error', {'error': 'Doctors must reply from /doctor.'}, to=request.sid)
+            return
+        room = session.get('chat_room_id')
+        if not room:
+            emit('chat_error', {'error': 'Unauthorized: no patient chat room assigned.'}, to=request.sid)
+            return
+        requested_room = data.get('room')
+        if requested_room and requested_room != room:
+            emit('chat_error', {'error': 'Access denied to another patient room.'}, to=request.sid)
+            return
+
+        text = (data.get('text') or '').strip()[:2000]
+        if not text:
+            return
+
+        sender_name = (data.get('sender') or session.get('user') or 'Patient').strip()[:60] or 'Patient'
+        ensure_patient_room(room, patient_name=sender_name)
+
+        msg = {
+            'room_id': room,
+            'sender': sender_name,
+            'sender_role': 'patient',
             'text': text,
             'time': time.strftime("%H:%M")
-        }, to=room)
+        }
+        CHAT_ROOMS[room]['messages'].append(msg)
+        CHAT_ROOMS[room]['last_active'] = time.strftime("%Y-%m-%d %H:%M:%S")
 
-        # Automated Intelligent Doctor Response Engine for Live Consultation
-        if sender != 'Doctor':
-            time.sleep(1)
-            text_lower = text.lower()
+        emit('chat_message', msg, to=room)
+        socketio.emit('doctor_rooms_updated', {'rooms': get_active_rooms_summary()}, to='doctors_lobby')
 
-            if any(w in text_lower for w in ['hi', 'hello', 'hey', 'namaste', 'good morning', 'good evening']):
-                doctor_reply = (
-                    "Namaste / Hello! I am Dr. Arvind Kumar, Lead Pulmonologist on duty. "
-                    "I am here to review your chest X-ray findings and respiratory indicators. "
-                    "How are you feeling today? Please share any symptoms you are currently experiencing."
-                )
-            elif any(w in text_lower for w in ['fever', 'temp', 'temperature', '100', '101', '102', '103', '104', 'chills']):
-                doctor_reply = (
-                    "Elevated fever with pulmonary symptoms often indicates an active infectious process (bacterial or viral pneumonia). "
-                    "Please keep a 4-hourly temperature log, stay well hydrated, and monitor your SpO2 oxygen levels. "
-                    "If temperature stays above 101°F for over 48 hours, targeted medical management is advised."
-                )
-            elif any(w in text_lower for w in ['spo2', 'oxygen', 'o2', 'pulse oximeter', '88', '89', '90', '91', '92', '93', '94', '95']):
-                doctor_reply = (
-                    "Normal resting oxygen saturation (SpO2) on room air is 95% to 100%. "
-                    "If your SpO2 drops consistently below 93% or if you experience shortness of breath while speaking/walking, "
-                    "please visit the nearest hospital emergency room for immediate clinical evaluation and oxygen support."
-                )
-            elif any(w in text_lower for w in ['cough', 'phlegm', 'sputum', 'mucus', 'breath', 'wheez', 'crackle', 'chest pain']):
-                doctor_reply = (
-                    "A productive cough with discolored sputum or pleuritic chest pain commonly points toward bacterial pneumonia, "
-                    "whereas dry irritating cough and wheezing are often viral or post-inflammatory. "
-                    "I recommend steam inhalation twice daily, avoiding cold air exposure, and scheduling a formal physical chest examination."
-                )
-            elif any(w in text_lower for w in ['medicine', 'tablet', 'antibiotic', 'syrup', 'treatment', 'cure', 'dose']):
-                doctor_reply = (
-                    "For pneumonia management, antibiotics (such as Amoxicillin-Clavulanate or Azithromycin) are strictly prescribed "
-                    "after assessing kidney function, allergy history, and confirmative radiology to prevent antibiotic resistance. "
-                    "For symptomatic relief right now: take warm fluids, steam inhalations, and paracetamol if running a fever."
-                )
-            elif any(w in text_lower for w in ['appointment', 'book', 'visit', 'fee', 'clinic', 'hospital']):
-                doctor_reply = (
-                    "You can book a formal 1-on-1 video or in-person consultation by switching to the '🏥 Find Pulmonologist & Book' "
-                    "tab above, selecting a doctor in your city, and picking an available time slot."
-                )
-            else:
-                doctor_reply = (
-                    f"Thank you for sharing your message: \"{text}\". As a pulmonologist, I recommend monitoring your symptoms closely. "
-                    "If you have high fever, productive cough, or breathing discomfort, consider booking a direct consultation using the "
-                    "'Find Pulmonologist & Book' tab above."
-                )
+    @socketio.on('doctor_join_lobby')
+    def handle_doctor_join_lobby():
+        if session.get('role') != 'doctor':
+            emit('chat_error', {'error': 'Unauthorized: doctor login required.'}, to=request.sid)
+            return
+        doc_name = session.get('doctor_name', DOCTOR_NAME)
+        ONLINE_DOCTORS[request.sid] = doc_name
+        join_room('doctors_lobby')
+        emit('doctor_rooms_updated', {'rooms': get_active_rooms_summary()}, to=request.sid)
+        socketio.emit('doctor_status', get_doctor_status_payload())
 
-            emit('chat_message', {
-                'sender': 'Dr. Arvind Kumar (Lead Pulmonologist)',
-                'text': doctor_reply,
-                'time': time.strftime("%H:%M")
-            }, to=room)
+    @socketio.on('doctor_join_room')
+    def handle_doctor_join_room(data):
+        if session.get('role') != 'doctor':
+            emit('chat_error', {'error': 'Unauthorized: doctor login required.'}, to=request.sid)
+            return
+        data = data or {}
+        room = (data.get('room_id') or '').strip()
+        if not room or room not in CHAT_ROOMS:
+            emit('chat_error', {'error': 'Patient chat room not found.'}, to=request.sid)
+            return
+        join_room(room)
+        emit('room_history', {
+            'room_id': room,
+            'patient_name': CHAT_ROOMS[room]['patient_name'],
+            'messages': CHAT_ROOMS[room]['messages']
+        }, to=request.sid)
+
+    @socketio.on('doctor_send_message')
+    def handle_doctor_send_message(data):
+        if session.get('role') != 'doctor':
+            emit('chat_error', {'error': 'Unauthorized: doctor login required.'}, to=request.sid)
+            return
+        data = data or {}
+        room = (data.get('room_id') or '').strip()
+        text = (data.get('text') or '').strip()[:2000]
+        if not room or room not in CHAT_ROOMS or not text:
+            return
+        doc_name = session.get('doctor_name', DOCTOR_NAME)
+        msg = {
+            'room_id': room,
+            'sender': doc_name,
+            'sender_role': 'doctor',
+            'text': text,
+            'time': time.strftime("%H:%M")
+        }
+        CHAT_ROOMS[room]['messages'].append(msg)
+        CHAT_ROOMS[room]['last_active'] = time.strftime("%Y-%m-%d %H:%M:%S")
+        emit('chat_message', msg, to=room)
+        socketio.emit('doctor_rooms_updated', {'rooms': get_active_rooms_summary()}, to='doctors_lobby')
 
 
 # ---------------------------------------------------------------------------

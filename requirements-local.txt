@@ -1,0 +1,15 @@
+tensorflow>=2.12
+opencv-python
+numpy
+matplotlib
+jupyter
+kaggle
+flask>=3.0
+flask-socketio
+python-dotenv
+werkzeug
+librosa
+soundfile
+scipy
+pillow
+reportlab

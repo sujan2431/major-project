@@ -25,7 +25,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // SocketIO Connection State
   let socket = null;
-  let currentConsultationRoom = 'consultation_room_' + Math.floor(Math.random() * 90000 + 10000);
 
   // Initialize UI Event Handlers
   initDropzones();
@@ -657,6 +656,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       let html = '';
       doctors.forEach(doc => {
+        const docEmail = doc.email || `${doc.name.toLowerCase().replace(/^dr\.\s*/i, '').replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '')}@gmail.com`;
         html += `
           <div class="pulmonologist-card">
             <div class="doc-card-top">
@@ -671,6 +671,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="doc-phone" style="margin-top:0.35rem; font-size:0.88rem; color:#38bdf8; font-weight:600; display:flex; align-items:center; gap:0.4rem;">
                   <span>📞</span> <a href="tel:${doc.phone.replace(/\s+/g, '')}" style="color:inherit; text-decoration:none;" title="Direct helpline call for ${doc.name}">${doc.phone}</a>
                 </div>
+                <div class="doc-email" style="margin-top:0.2rem; font-size:0.82rem; color:#fca5a5; font-weight:500; display:flex; align-items:center; gap:0.4rem; word-break:break-all;">
+                  <span>✉️</span> <a href="mailto:${docEmail}" style="color:inherit; text-decoration:none;" title="Email ${doc.name}">${docEmail}</a>
+                </div>
               </div>
             </div>
 
@@ -683,6 +686,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 <a href="tel:${doc.phone.replace(/\s+/g, '')}" class="btn" style="padding:0.5rem 0.8rem; font-size:0.85rem; background:rgba(6,182,212,0.15); border:1px solid rgba(6,182,212,0.4); color:#38bdf8; text-decoration:none; border-radius:var(--radius-sm); font-weight:600; display:inline-flex; align-items:center; gap:0.3rem;">
                   📞 Call
                 </a>
+                <button type="button" class="btn btn-gmail-doc" data-email="${docEmail}" style="padding:0.5rem 0.8rem; font-size:0.85rem; background:rgba(234,67,53,0.15); border:1px solid rgba(234,67,53,0.45); color:#fca5a5; border-radius:var(--radius-sm); font-weight:600; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;">
+                  ✉️ Gmail
+                </button>
                 <button class="btn btn-doctor btn-book-doc" data-id="${doc.id}" style="padding:0.5rem 0.9rem; font-size:0.85rem;">
                   📅 Book
                 </button>
@@ -699,6 +705,19 @@ document.addEventListener('DOMContentLoaded', () => {
           const docId = btn.getAttribute('data-id');
           const doc = doctorsList.find(d => d.id === docId);
           if (doc) openAppointmentModal(doc);
+        });
+      });
+
+      // Attach Gmail click handlers to open Email Report modal pre-filled with doctor's Gmail
+      grid.querySelectorAll('.btn-gmail-doc').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const docEmail = btn.getAttribute('data-email');
+          const recipientInput = document.getElementById('email-recipient-input');
+          const emailModal = document.getElementById('email-modal');
+          const statusMsg = document.getElementById('email-status-msg');
+          if (recipientInput && docEmail) recipientInput.value = docEmail;
+          if (statusMsg) statusMsg.textContent = '';
+          if (emailModal) emailModal.classList.add('active');
         });
       });
     }
@@ -796,53 +815,75 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
+    function updateDoctorOnlineUI(status) {
+      const statusEl = document.getElementById('doctor-online-status');
+      const headerNameEl = document.getElementById('doctor-chat-header-name');
+      const isOnline = Boolean(status && status.online);
+      const docName = (status && status.doctor_name) ? status.doctor_name : 'Demo Doctor';
+
+      if (headerNameEl) {
+        headerNameEl.textContent = `${docName} — Tele-Consult`;
+      }
+      if (statusEl) {
+        statusEl.textContent = isOnline ? `● Doctor online (${docName})` : '● Doctor offline';
+        statusEl.style.color = isOnline ? '#10b981' : '#f87171';
+      }
+    }
+
     function sendDoctorChatMessage() {
       const text = docInput.value.trim();
       if (!text) return;
 
-      if (socket) {
+      if (socket && socket.connected) {
         socket.emit('send_chat_message', {
-          room: currentConsultationRoom,
           sender: appState.patientInfo.name || 'Patient',
           text: text
         });
+        docInput.value = '';
       } else {
-        appendChatMessage(docMsgContainer, 'user', text);
-        const text_lower = text.toLowerCase();
-        let doctor_reply = "Thank you for your message. As a pulmonologist on duty, I am reviewing your screening metrics.";
-        if (text_lower.includes('hi') || text_lower.includes('hello') || text_lower.includes('hey')) {
-          doctor_reply = "Namaste / Hello! I am Dr. Arvind Kumar, Lead Pulmonologist. How are you feeling today? Please share any symptoms you have.";
-        } else if (text_lower.includes('fever') || text_lower.includes('temp') || text_lower.includes('10')) {
-          doctor_reply = "Fever with respiratory discomfort suggests a lower respiratory infection. Monitor SpO2 every 4 hours, keep hydrated, and log your temperatures.";
-        } else if (text_lower.includes('spo2') || text_lower.includes('oxygen') || text_lower.includes('9')) {
-          doctor_reply = "Normal resting SpO2 is 95-100%. If oxygen drops below 93% or you feel breathlessness, immediate hospital medical care is required.";
-        } else if (text_lower.includes('cough') || text_lower.includes('breath') || text_lower.includes('chest')) {
-          doctor_reply = "A persistent productive cough or chest tightness warrants clinical evaluation. Take warm steam inhalations and rest.";
-        } else if (text_lower.includes('appointment') || text_lower.includes('book')) {
-          doctor_reply = "You can click on the '🏥 Find Pulmonologist & Book' tab above to select a doctor in your city and book an immediate appointment.";
-        }
-        setTimeout(() => {
-          appendChatMessage(docMsgContainer, 'doctor', `Dr. Arvind Kumar (Lead Pulmonologist): ${doctor_reply}`);
-        }, 1000);
+        appendChatMessage(docMsgContainer, 'doctor', 'Real-time chat is disconnected. Please refresh the page.');
       }
-      docInput.value = '';
     }
 
     function connectDoctorSocket() {
       if (typeof io !== 'undefined' && !socket) {
         try {
           socket = io();
-          socket.emit('join_doctor_room', {
-            room: currentConsultationRoom,
-            user: appState.patientInfo.name || 'Patient'
+          socket.on('connect', () => {
+            socket.emit('join_doctor_room', {
+              user: appState.patientInfo.name || 'Patient'
+            });
+          });
+
+          socket.on('doctor_status', (status) => {
+            updateDoctorOnlineUI(status);
+          });
+
+          socket.on('room_history', (payload) => {
+            if (!payload || !Array.isArray(payload.messages)) return;
+            docMsgContainer.textContent = '';
+            const welcome = document.createElement('div');
+            welcome.className = 'chat-msg msg-doctor';
+            welcome.textContent = 'Welcome to your private consultation room. Messages sent here are only visible to you and the logged-in doctor.';
+            docMsgContainer.appendChild(welcome);
+            payload.messages.forEach((msg) => {
+              const role = msg.sender_role === 'patient' ? 'user' : 'doctor';
+              appendChatMessage(docMsgContainer, role, `[${msg.time}] ${msg.sender}: ${msg.text}`);
+            });
           });
 
           socket.on('chat_message', (msg) => {
-            const role = (msg.sender === (appState.patientInfo.name || 'Patient')) ? 'user' : 'doctor';
+            const role = (msg.sender_role === 'patient') ? 'user' : 'doctor';
             appendChatMessage(docMsgContainer, role, `[${msg.time}] ${msg.sender}: ${msg.text}`);
           });
+
+          socket.on('chat_error', (err) => {
+            if (err && err.error) {
+              appendChatMessage(docMsgContainer, 'doctor', err.error);
+            }
+          });
         } catch (e) {
-          console.warn('SocketIO connection fallback mode');
+          updateDoctorOnlineUI({ online: false });
         }
       }
     }
