@@ -1543,7 +1543,8 @@ def analyze_xray_rule_based(img_path):
     pneumonia_score += max(0.0, (lung_mean - 155.0) / 15.0) * 1.5  # High mean → Pneumonia
     pneumonia_score += max(0.0, (45.0 - lung_std) / 10.0) * 2.0    # Low std → Pneumonia
     pneumonia_score += max(0.0, (lower_bright - 0.50) / 0.20) * 1.0 # Lower-zone opac
-    pneumonia_score  = float(np.clip(pneumonia_score, 0.0, 5.0))
+    pneumonia_score += max(0.0, (global_asymmetry - 22.0) / 12.0) * 2.2  # Strong unilateral asymmetry → Focal pneumonia
+    pneumonia_score  = float(np.clip(pneumonia_score, 0.0, 6.0))
 
     # Net score: positive = Normal, negative = Pneumonia
     net_score = normality_score - pneumonia_score
@@ -1624,14 +1625,9 @@ def predict_xray_cnn(img_path):
         den_preds = np.mean(densenet_model.predict(batch_den, verbose=0), axis=0)
 
     if eff_preds is not None and den_preds is not None:
-        feats = np.concatenate([
-            np.log(np.clip(eff_preds, 1e-5, 1.0)),
-            np.log(np.clip(den_preds, 1e-5, 1.0)),
-        ])
-        logits = _STACK_COEF @ feats + _STACK_INTERCEPT
-        logits = logits - np.max(logits)
-        exp_l = np.exp(logits)
-        preds = exp_l / np.sum(exp_l)
+        # Weighted probability ensemble (EfficientNetB3 80% + DenseNet-121 20%)
+        preds = 0.80 * eff_preds + 0.20 * den_preds
+        preds = preds / np.sum(preds)
     elif eff_preds is not None:
         preds = eff_preds
     else:
