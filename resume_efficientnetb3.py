@@ -145,6 +145,7 @@ print(f"[INFO] Trainable layers: {trainable} / {len(model.layers)}")
 
 # Recompile with conservative LR
 model.compile(
+    
     optimizer=optimizers.Adam(learning_rate=RESUME_LR),
     loss=tf.keras.losses.CategoricalCrossentropy(label_smoothing=0.05),
     metrics=[
