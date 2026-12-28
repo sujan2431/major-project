@@ -668,11 +668,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="doc-qual">${doc.qualification}</div>
                 <div class="doc-specialty">🫁 ${doc.specialty}</div>
                 <div class="doc-hospital">🏥 ${doc.hospital} · <strong style="color:var(--text-light);">${doc.city}</strong></div>
-                <div class="doc-phone" style="margin-top:0.35rem; font-size:0.88rem; color:#38bdf8; font-weight:600; display:flex; align-items:center; gap:0.4rem;">
-                  <span>📞</span> <a href="tel:${doc.phone.replace(/\s+/g, '')}" style="color:inherit; text-decoration:none;" title="Direct helpline call for ${doc.name}">${doc.phone}</a>
+                <div class="doc-phone" style="margin-top:0.35rem; font-size:0.86rem; color:#38bdf8; font-weight:600; display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
+                  <span>📞</span>
+                  <span>${doc.phone}</span>
+                  <span style="font-size:0.68rem; font-weight:600; color:#fde68a; background:rgba(245,158,11,0.16); border:1px solid rgba(245,158,11,0.4); padding:0.08rem 0.42rem; border-radius:999px;">Demo contact</span>
                 </div>
-                <div class="doc-email" style="margin-top:0.2rem; font-size:0.82rem; color:#fca5a5; font-weight:500; display:flex; align-items:center; gap:0.4rem; word-break:break-all;">
-                  <span>✉️</span> <a href="mailto:${docEmail}" style="color:inherit; text-decoration:none;" title="Email ${doc.name}">${docEmail}</a>
+                <div class="doc-email" style="margin-top:0.2rem; font-size:0.82rem; color:#fca5a5; font-weight:500; display:flex; align-items:center; gap:0.4rem; word-break:break-all; flex-wrap:wrap;">
+                  <span>✉️</span> <span>${docEmail}</span>
+                  <span style="font-size:0.66rem; font-weight:600; color:#fde68a; background:rgba(245,158,11,0.16); border:1px solid rgba(245,158,11,0.4); padding:0.06rem 0.4rem; border-radius:999px;">Demo</span>
                 </div>
               </div>
             </div>
@@ -683,8 +686,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="doc-exp">⭐ ${doc.rating} / 5 · ${doc.experience}</div>
               </div>
               <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
-                <a href="tel:${doc.phone.replace(/\s+/g, '')}" class="btn" style="padding:0.5rem 0.8rem; font-size:0.85rem; background:rgba(6,182,212,0.15); border:1px solid rgba(6,182,212,0.4); color:#38bdf8; text-decoration:none; border-radius:var(--radius-sm); font-weight:600; display:inline-flex; align-items:center; gap:0.3rem;">
-                  📞 Call
+                <a href="tel:${doc.phone.replace(/\s+/g, '')}" class="btn" title="Demo contact number (not a real hospital line)" style="padding:0.5rem 0.8rem; font-size:0.85rem; background:rgba(6,182,212,0.15); border:1px solid rgba(6,182,212,0.4); color:#38bdf8; text-decoration:none; border-radius:var(--radius-sm); font-weight:600; display:inline-flex; align-items:center; gap:0.3rem;">
+                  📞 Call (Demo)
                 </a>
                 <button type="button" class="btn btn-gmail-doc" data-email="${docEmail}" style="padding:0.5rem 0.8rem; font-size:0.85rem; background:rgba(234,67,53,0.15); border:1px solid rgba(234,67,53,0.45); color:#fca5a5; border-radius:var(--radius-sm); font-weight:600; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;">
                   ✉️ Gmail
@@ -734,7 +737,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <div>
             <h4 style="margin:0; font-size:1.1rem; color:var(--text-light);">${doc.name}</h4>
             <p style="margin:0.2rem 0 0; font-size:0.85rem; color:var(--primary-cyan);">${doc.specialty} · ${doc.hospital}, ${doc.city}</p>
-            <p style="margin:0.15rem 0 0; font-size:0.85rem; color:#38bdf8; font-weight:600;">📞 <a href="tel:${doc.phone.replace(/\s+/g, '')}" style="color:inherit; text-decoration:none;" title="Direct Helpline">${doc.phone}</a></p>
+            <p style="margin:0.15rem 0 0; font-size:0.85rem; color:#38bdf8; font-weight:600;">📞 ${doc.phone} <span style="font-size:0.68rem; color:#fde68a; background:rgba(245,158,11,0.16); border:1px solid rgba(245,158,11,0.4); padding:0.06rem 0.4rem; border-radius:999px; margin-left:0.25rem;">Demo contact</span></p>
             <span style="font-size:0.8rem; color:#10b981; font-weight:600;">Consultation Fee: ₹${doc.fee}</span>
           </div>
         `;

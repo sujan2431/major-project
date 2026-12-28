@@ -17,10 +17,12 @@
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='icons/favicon.png') }}">
 
   <!-- Google Fonts & Stylesheet -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=3">
 
   <!-- Socket.io client script for live doctor consultation -->
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <!-- Three.js for interactive 3D lung hero illustration -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 </head>
 <body>
 
@@ -36,6 +38,9 @@
       </button>
       <button id="btn-open-assistant" class="btn btn-secondary">
         💬 AI Assistant
+      </button>
+      <button id="btn-open-medicine" class="btn btn-secondary" style="border-color: rgba(56, 189, 248, 0.45); color: #7dd3fc;">
+        💊 Medicine App
       </button>
       <button id="btn-open-doctor" class="btn btn-doctor">
         👨‍⚕️ Find Pulmonologists & Book Appointment
@@ -55,11 +60,17 @@
 
     <!-- Hero Header -->
     <header class="hero-section">
-      <span class="hero-tag">✨ Deep Learning X-Ray Analysis Platform</span>
-      <h1 class="hero-title">AI-Based Pneumonia Detection System</h1>
-      <p class="hero-subtitle">
-        Advanced chest X-Ray screening powered by CNN deep learning — detecting Normal, Bacterial &amp; Viral Pneumonia with confidence scoring &amp; downloadable patient reports.
-      </p>
+      <div class="hero-text">
+        <span class="hero-tag">✨ Deep Learning X-Ray Analysis Platform</span>
+        <h1 class="hero-title">AI-Based Pneumonia Detection System</h1>
+        <p class="hero-subtitle">
+          Advanced chest X-Ray screening powered by CNN deep learning — detecting Normal, Bacterial &amp; Viral Pneumonia with confidence scoring &amp; downloadable patient reports.
+        </p>
+      </div>
+      <div id="hero-3d-container" class="hero-3d-card" aria-label="3D lung illustration">
+        <canvas id="lung-3d-canvas"></canvas>
+        <div class="lung-3d-badge">Illustration only · Drag to rotate</div>
+      </div>
     </header>
 
     <!-- X-Ray Upload Card -->
@@ -186,6 +197,9 @@
         <button id="btn-open-email-modal" class="btn btn-primary" style="padding: 0.85rem 2rem; background: linear-gradient(135deg, #ea4335, #c5221f); box-shadow: 0 4px 15px rgba(234, 67, 53, 0.4);">
           📧 Send Report via Gmail
         </button>
+        <button id="btn-open-medicine-results" class="btn btn-secondary" style="padding: 0.85rem 2rem; border-color: rgba(56, 189, 248, 0.45); color: #7dd3fc;">
+          💊 Medicine App
+        </button>
       </div>
 
     </section>
@@ -242,6 +256,11 @@
             <span class="city-pill active" data-city="all">All India</span>
             <!-- Dynamically populated city pills -->
           </div>
+        </div>
+
+        <!-- Demo Contact Notice -->
+        <div style="margin: 0.75rem 1.25rem 0; padding: 0.55rem 0.9rem; border-radius: 8px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.4); color: #fde68a; font-size: 0.8rem; font-weight: 500;">
+          ℹ️ <strong>Demo contact notice:</strong> Phone numbers and email addresses shown below are placeholder demo contacts for this college project — not real hospital or doctor contact lines. In a medical emergency, call <strong>108</strong>.
         </div>
 
         <!-- Pulmonologist Cards Grid -->
@@ -457,6 +476,102 @@
     </div>
   </div>
 
-  <script src="{{ url_for('static', filename='js/main.js') }}?v=7"></script>
+  <!-- Medicine App & Pharmacy Hub Modal -->
+  <div id="medicine-modal" class="modal-overlay">
+    <div class="doctor-modal-panel glass-panel" style="max-width: 780px;">
+      <div class="chat-header">
+        <div class="chat-title">
+          <span>💊 Medicine App &amp; Pharmacy Hub</span>
+        </div>
+        <button id="btn-close-medicine" class="btn-close">&times;</button>
+      </div>
+
+      <div style="margin: 0.9rem 1.25rem 0; padding: 0.65rem 0.95rem; border-radius: 8px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.45); color: #fde68a; font-size: 0.82rem; line-height: 1.4;">
+        ⚠️ <strong>Demo only, not medical advice.</strong> Never take antibiotics or prescription medicine without a licensed doctor's prescription. In an emergency, call <strong>108</strong>.
+      </div>
+
+      <div class="doctor-tabs" style="margin-top: 0.9rem;">
+        <button type="button" id="med-tab-pharmacies" class="doc-tab-btn active">🛒 Order Prescribed Medicines</button>
+        <button type="button" id="med-tab-reminders" class="doc-tab-btn">⏰ Medicine Reminders (<span id="med-reminder-count">0</span>)</button>
+      </div>
+
+      <!-- TAB 1: Pharmacy Apps -->
+      <div id="med-panel-pharmacies" style="padding: 1.25rem; max-height: 62vh; overflow-y: auto;">
+        <p style="font-size: 0.86rem; color: var(--text-muted); margin-bottom: 1rem;">
+          Upload your doctor's prescription on any verified Indian online pharmacy app below:
+        </p>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.9rem; margin-bottom: 1.25rem;">
+          <a href="https://www.1mg.com" target="_blank" rel="noopener noreferrer" style="text-decoration:none; padding:1rem; border-radius:12px; background:rgba(15,23,42,0.7); border:1px solid rgba(248,113,113,0.35); color:#f8fafc; display:flex; flex-direction:column; gap:0.35rem;">
+            <strong style="color:#fca5a5; font-size:1rem;">Tata 1mg</strong>
+            <span style="font-size:0.8rem; color:#94a3b8;">Medicines, lab tests &amp; prescription upload</span>
+            <span style="font-size:0.78rem; color:#38bdf8; margin-top:0.25rem;">Open 1mg.com &rarr;</span>
+          </a>
+
+          <a href="https://pharmeasy.in" target="_blank" rel="noopener noreferrer" style="text-decoration:none; padding:1rem; border-radius:12px; background:rgba(15,23,42,0.7); border:1px solid rgba(16,185,129,0.35); color:#f8fafc; display:flex; flex-direction:column; gap:0.35rem;">
+            <strong style="color:#6ee7b7; font-size:1rem;">PharmEasy</strong>
+            <span style="font-size:0.8rem; color:#94a3b8;">Home delivery of prescribed medicines</span>
+            <span style="font-size:0.78rem; color:#38bdf8; margin-top:0.25rem;">Open pharmeasy.in &rarr;</span>
+          </a>
+
+          <a href="https://www.apollo247.com/medicine-home-delivery" target="_blank" rel="noopener noreferrer" style="text-decoration:none; padding:1rem; border-radius:12px; background:rgba(15,23,42,0.7); border:1px solid rgba(56,189,248,0.35); color:#f8fafc; display:flex; flex-direction:column; gap:0.35rem;">
+            <strong style="color:#7dd3fc; font-size:1rem;">Apollo 24|7 Pharmacy</strong>
+            <span style="font-size:0.8rem; color:#94a3b8;">Apollo Hospitals pharmacy &amp; fast delivery</span>
+            <span style="font-size:0.78rem; color:#38bdf8; margin-top:0.25rem;">Open apollo247.com &rarr;</span>
+          </a>
+
+          <a href="https://www.netmeds.com" target="_blank" rel="noopener noreferrer" style="text-decoration:none; padding:1rem; border-radius:12px; background:rgba(15,23,42,0.7); border:1px solid rgba(167,139,250,0.35); color:#f8fafc; display:flex; flex-direction:column; gap:0.35rem;">
+            <strong style="color:#c4b5fd; font-size:1rem;">Netmeds</strong>
+            <span style="font-size:0.8rem; color:#94a3b8;">Prescription refills &amp; wellness products</span>
+            <span style="font-size:0.78rem; color:#38bdf8; margin-top:0.25rem;">Open netmeds.com &rarr;</span>
+          </a>
+
+          <a href="https://www.truemeds.in" target="_blank" rel="noopener noreferrer" style="text-decoration:none; padding:1rem; border-radius:12px; background:rgba(15,23,42,0.7); border:1px solid rgba(251,191,36,0.35); color:#f8fafc; display:flex; flex-direction:column; gap:0.35rem;">
+            <strong style="color:#fde68a; font-size:1rem;">Truemeds</strong>
+            <span style="font-size:0.8rem; color:#94a3b8;">Doctor-verified substitute medicines</span>
+            <span style="font-size:0.78rem; color:#38bdf8; margin-top:0.25rem;">Open truemeds.in &rarr;</span>
+          </a>
+        </div>
+
+        <div style="padding:0.9rem 1rem; border-radius:10px; background:rgba(14,165,233,0.08); border:1px solid rgba(56,189,248,0.25); font-size:0.82rem; color:#cbd5e1; line-height:1.5;">
+          <strong style="color:#7dd3fc;">General Care Overview (Educational Only):</strong>
+          <ul style="margin:0.45rem 0 0 1.2rem;">
+            <li><strong>Bacterial Pneumonia:</strong> Typically requires doctor-prescribed antibiotics after clinical confirmation.</li>
+            <li><strong>Viral Pneumonia:</strong> Usually managed with rest, hydration, and supportive care (antivirals only if prescribed).</li>
+            <li><strong>Normal / Mild Symptoms:</strong> Stay hydrated, avoid smoke/pollutants, and consult a doctor if fever or breathing trouble develops.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- TAB 2: Medicine Reminder Tracker -->
+      <div id="med-panel-reminders" style="display:none; padding: 1.25rem; max-height: 62vh; overflow-y: auto;">
+        <p style="font-size: 0.84rem; color: var(--text-muted); margin-bottom: 0.9rem;">
+          Track medicines prescribed by your doctor (saved locally in this browser only).
+        </p>
+
+        <form id="med-reminder-form" style="display:grid; grid-template-columns: 1.3fr 0.7fr 1.2fr auto; gap:0.65rem; align-items:end; margin-bottom:1.1rem;">
+          <div class="form-group" style="margin:0;">
+            <label class="form-label" for="med-name-input">Medicine Name *</label>
+            <input type="text" id="med-name-input" class="form-input" placeholder="e.g. Prescribed tablet" required>
+          </div>
+          <div class="form-group" style="margin:0;">
+            <label class="form-label" for="med-time-input">Time</label>
+            <input type="time" id="med-time-input" class="form-input">
+          </div>
+          <div class="form-group" style="margin:0;">
+            <label class="form-label" for="med-note-input">Note (Optional)</label>
+            <input type="text" id="med-note-input" class="form-input" placeholder="e.g. After food">
+          </div>
+          <button type="submit" class="btn btn-primary" style="padding:0.72rem 1rem; white-space:nowrap;">+ Add</button>
+        </form>
+
+        <div id="med-reminder-list" style="display:flex; flex-direction:column; gap:0.6rem;"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='js/main.js') }}?v=8"></script>
+  <script src="{{ url_for('static', filename='js/medicine.js') }}?v=1"></script>
+  <script src="{{ url_for('static', filename='js/lung3d.js') }}?v=2"></script>
 </body>
 </html>
