@@ -213,15 +213,22 @@
         <div class="chat-title">
           <span>🤖 AI Health Assistant</span>
         </div>
-        <button id="btn-close-assistant" class="btn-close">&times;</button>
+        <div style="display:flex; align-items:center; gap:0.5rem;">
+          <button type="button" id="btn-chat-tts" class="btn btn-secondary" title="Toggle voice reply (Read Aloud)" aria-pressed="false" style="padding:0.3rem 0.65rem; font-size:0.78rem; border-radius:999px;">
+            🔇 Voice Off
+          </button>
+          <button id="btn-close-assistant" class="btn-close">&times;</button>
+        </div>
       </div>
       <div id="chat-messages" class="chat-messages">
         <div class="chat-msg msg-assistant">
-          Hello! I am your AI Pneumonia Health Assistant. Ask me to explain your X-Ray results or ask general questions about pneumonia symptoms, treatment, and prevention.
+          Hello! I am your AI Pneumonia Health Assistant. Type or tap the 🎤 mic button to ask me to explain your X-Ray results or general questions about pneumonia symptoms, treatment, and prevention.
         </div>
       </div>
+      <div id="chat-voice-status" style="display:none; padding:0.35rem 1rem; font-size:0.78rem; color:#7dd3fc; background:rgba(14,165,233,0.12); border-top:1px solid rgba(56,189,248,0.2);"></div>
       <div class="chat-input-bar">
-        <input type="text" id="chat-input-text" placeholder="Type your message or question...">
+        <input type="text" id="chat-input-text" placeholder="Type or click 🎤 to speak...">
+        <button type="button" id="btn-chat-mic" class="btn btn-secondary" title="Voice input (Speech-to-Text)" aria-label="Start voice recognition" style="padding:0.65rem 0.85rem; flex-shrink:0;">🎤</button>
         <button id="btn-chat-send" class="btn btn-primary">Send</button>
       </div>
     </div>
@@ -570,7 +577,7 @@
     </div>
   </div>
 
-  <script src="{{ url_for('static', filename='js/main.js') }}?v=8"></script>
+  <script src="{{ url_for('static', filename='js/main.js') }}?v=9"></script>
   <script src="{{ url_for('static', filename='js/medicine.js') }}?v=1"></script>
   <script src="{{ url_for('static', filename='js/lung3d.js') }}?v=2"></script>
 </body>
